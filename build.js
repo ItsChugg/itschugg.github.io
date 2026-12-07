@@ -35,8 +35,7 @@ const STAMPS = [
 ];
 
 // ── File walker ───────────────────────────────────────────────────────────────
-// argon/ is just a redirect to argon.blackbeard.club and argon-src/ is Argon's source; neither uses the stamped assets.
-const SKIP_DIRS = new Set(['_backup', 'node_modules', '.git', 'assets', 'argon', 'argon-src']);
+const SKIP_DIRS = new Set(['_backup', 'node_modules', '.git', 'assets']);
 
 
 function walk(dir) {

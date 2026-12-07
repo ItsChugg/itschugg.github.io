@@ -6,13 +6,11 @@
   <title>Page not found · ItsChugg</title>
   <link rel="icon" href="/assets/icons/favicon.png?v=2" type="image/png" />
   <script>
-    // The old wiki now lives on its own site, login/account went with it, and Argon moved
+    // The old wiki now lives on its own site, and login/account went with it
     (function () {
       var p = location.pathname;
       if (/^\/(wikipedia|pages\/evolutionary|pages\/wikipedia)(\/|$)/.test(p)) location.replace('https://evolutionary.wiki/');
       else if (/^\/(login|account)(\/|$)/.test(p)) location.replace('/');
-      // Argon moved to its own address
-      else if (/^\/argon(\/|$)/.test(p)) location.replace('https://argon.blackbeard.club/' + p.replace(/^\/argon\/?/, '').replace(/\.html$/, '') + location.search + location.hash);
     })();
   </script>
   <link rel="stylesheet" href="/components/themes/aero.css?v=47" />
