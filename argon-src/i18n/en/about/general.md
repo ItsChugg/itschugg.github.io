@@ -15,7 +15,7 @@
 
 Argon saves video, audio, photos and gifs from your favorite websites. paste a link and you're done.
 
-it's a personal, self-hosted tool on [itschu.gg](https://itschu.gg/), built on the open source [cobalt](https://github.com/imputnet/cobalt) project by imput.
+it's a personal, self-hosted tool by [ItsChugg](https://itschu.gg/), built on the open source [cobalt](https://github.com/imputnet/cobalt) project by imput.
 </section>
 
 <section id="access">

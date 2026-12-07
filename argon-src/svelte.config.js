@@ -38,9 +38,10 @@ const config = {
         adapter: adapter({
             // default options are shown. On some platforms
             // these options are set automatically — see below
-            // argon: build straight into the site's /argon folder
-            pages: '../argon',
-            assets: '../argon',
+            // argon: served from its own domain (argon.blackbeard.club),
+            // built into ./build and deployed to the Argon LXC (see deploy/)
+            pages: 'build',
+            assets: 'build',
             precompress: false,
             strict: true
         }),
@@ -89,11 +90,6 @@ const config = {
         },
         version: {
             pollInterval: 60000
-        },
-        paths: {
-            // argon: served from itschu.gg/argon on GitHub Pages
-            base: '/argon',
-            relative: false
         },
         alias: {
             $components: 'src/components',

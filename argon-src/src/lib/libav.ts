@@ -32,9 +32,7 @@ export default class LibAVWrapper {
             this.libav = constructor({
                 ...options,
                 variant: undefined,
-                // argon: this file runs inside a worker, so it can't import $app/paths;
-                // vite's BASE_URL is the same sub-path ("/argon/")
-                base: `${import.meta.env.BASE_URL}_libav`
+                base: '/_libav'
             });
         }
     }

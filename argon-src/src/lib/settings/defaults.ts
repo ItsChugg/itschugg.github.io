@@ -1,3 +1,4 @@
+import { device } from "$lib/device";
 import { defaultLocale } from "$lib/i18n/translations";
 import type { CobaltSettings } from "$lib/types/settings";
 
@@ -11,8 +12,7 @@ const defaultSettings: CobaltSettings = {
         theme: "auto",
         language: defaultLocale,
         autoLanguage: true,
-        // argon: the remux tab needs in-browser processing (see save.localProcessing)
-        hideRemuxTab: true,
+        hideRemuxTab: false,
     },
     accessibility: {
         reduceMotion: false,
@@ -22,9 +22,8 @@ const defaultSettings: CobaltSettings = {
     },
     save: {
         alwaysProxy: false,
-        // argon: GitHub Pages can't send the cross-origin isolation headers
-        // that in-browser processing relies on, so the server does it instead.
-        localProcessing: "disabled",
+        localProcessing:
+            device.supports.defaultLocalProcessing ? "preferred" : "disabled",
         audioBitrate: "128",
         audioFormat: "mp3",
         disableMetadata: false,

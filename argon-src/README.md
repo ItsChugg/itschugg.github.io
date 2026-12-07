@@ -1,7 +1,8 @@
 # argon
 
 argon is a modified version of the [cobalt](https://github.com/imputnet/cobalt) web app,
-served at https://itschu.gg/argon/ and backed by a private cobalt API at https://argon-api.itschu.gg/.
+served at https://argon.blackbeard.club/ and backed by a private cobalt API at https://argon-api.blackbeard.club/.
+Both run on the Argon LXC and reach the internet through the Cloudflare tunnel.
 It is not affiliated with or endorsed by imput or cobalt.
 
 Based on cobalt web at commit listed in `UPSTREAM_COMMIT`.
@@ -13,19 +14,30 @@ npm install
 npm run build
 ```
 
-`npm run build` writes the static site to `../argon` (the folder GitHub Pages serves),
-then `prune-build.js` drops files the site doesn't need. Commit both `argon-src/` and `argon/`.
+`npm run build` writes the static site to `build/` (not committed).
+`itschu.gg/argon` on GitHub Pages only redirects to the new address.
 Build settings live in `.env` (`WEB_DEFAULT_API`, `WEB_HOST`); nothing secret goes there.
 The API key is entered by each user under settings > instances and stays in their browser.
+
+## deploy
+
+The site is served by an nginx container on the Argon LXC (`deploy/compose.yml`,
+`deploy/nginx.conf`, listening on port 9010). nginx sends the cross-origin isolation
+headers that in-browser processing needs. To publish the latest `main`, run on the LXC:
+
+```
+sh /opt/argon-web/deploy.sh
+```
+
+It clones this repo, builds Argon in a `node:22-alpine` container, swaps in the new
+`site/` folder and restarts nginx. Pass a branch name to deploy something else.
 
 ## changes from cobalt
 
 - renamed to argon; cobalt's logo, mascot (meowbalt), update banners and icons removed
-- served from the `/argon` sub-path (`kit.paths.base`, helpers in `src/lib/path.ts`)
-- local (in-browser) processing is off by default and the remux tab is hidden, because
-  GitHub Pages can't send the cross-origin isolation headers it relies on
+- uses the itschu.gg liquid glass look (`src/argon-theme.css`)
 - removed the donate, updates, community, privacy and terms pages and the russian translation
-- no sourcemaps, asm.js builds of libav are pruned
+- no sourcemaps
 - installs with npm instead of the cobalt pnpm workspace (`.npmrc` sets `legacy-peer-deps`)
 
 ## license

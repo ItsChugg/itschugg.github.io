@@ -1,19 +1,19 @@
 {
     "name": "Argon",
     "short_name": "Argon",
-    "id": "/argon/",
-    "start_url": "/argon/",
-    "scope": "/argon/",
+    "id": "/",
+    "start_url": "/",
+    "scope": "/",
     "icons": [
         {
-            "src": "/argon/icons/icon-128.png",
+            "src": "/icons/icon-128.png",
             "sizes": "128x128",
             "type": "image/png"
         }
     ],
     "share_target": {
         "method": "GET",
-        "action": "/argon/",
+        "action": "/",
         "enctype": "application/x-www-form-urlencoded",
         "params": {
             "text": "u",

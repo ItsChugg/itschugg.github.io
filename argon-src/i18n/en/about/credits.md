@@ -24,8 +24,7 @@ if you find it useful, consider supporting the original project at [cobalt.tools
 
 changes from the original cobalt frontend:
 - renamed to Argon, with cobalt's logos, mascot art and update banners removed.
-- served from the /argon path on itschu.gg and pointed at a private processing server.
-- in-browser processing is off by default and the remux tab is hidden, so the processing server does the work.
+- served from its own address (argon.blackbeard.club) and pointed at a private processing server.
 - removed the donate, updates, community, privacy policy and terms pages, and the russian translation.
 
 the modified source code is in the [itschu.gg repository](https://github.com/ItsChugg/itschugg.github.io/tree/main/argon-src).
