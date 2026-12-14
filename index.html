@@ -1,0 +1,2110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omniverse Map Editor</title>
+<style>
+:root{
+  --bg:#04050a; --panel:#0c0e17; --panel2:#131626; --line:#23283c;
+  --text:#d9ddf2; --dim:#8a90ad; --accent:#8fb4ff; --danger:#ff7a7a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font:13px/1.4 "Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-rows:46px 1fr 26px;grid-template-columns:250px 1fr 290px;height:100vh}
+header{grid-column:1/4;display:flex;align-items:center;gap:6px;padding:0 10px;
+  background:var(--panel);border-bottom:1px solid var(--line);white-space:nowrap;overflow-x:auto}
+header .brand{font-weight:600;letter-spacing:.5px;margin-right:6px;color:#fff}
+header .brand span{color:var(--accent)}
+.sep{width:1px;height:24px;background:var(--line);margin:0 4px;flex:none}
+button,select,input,textarea{font:inherit;color:var(--text)}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;flex:none}
+button:hover{border-color:#3a4363;background:#1a1e33}
+button.on{background:#22305a;border-color:var(--accent);color:#fff}
+button.danger{color:var(--danger)}
+button.danger:hover{border-color:var(--danger)}
+button:disabled{opacity:.4;cursor:default}
+.seg{display:flex;flex:none}
+.seg button{border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:6px 0 0 6px;margin-left:0}
+.seg button:last-child{border-radius:0 6px 6px 0}
+#docname{color:var(--dim);margin-left:auto;padding-left:10px}
+aside{background:var(--panel);overflow-y:auto;min-height:0}
+#left{border-right:1px solid var(--line)}
+#right{border-left:1px solid var(--line);padding:12px}
+#stage{position:relative;min-width:0;min-height:0;overflow:hidden}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+footer{grid-column:1/4;display:flex;align-items:center;gap:16px;padding:0 10px;font-size:12px;
+  color:var(--dim);background:var(--panel);border-top:1px solid var(--line)}
+footer #zoom{margin-left:auto}
+.ptitle{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);padding:10px 12px 6px}
+.row{display:flex;align-items:center;gap:6px;padding:3px 10px;cursor:pointer;user-select:none;border-left:2px solid transparent}
+.row:hover{background:#151a2c}
+.row.sel{background:#1b2547;border-left-color:var(--accent)}
+.row.drop{outline:1px dashed var(--accent);outline-offset:-2px}
+.row .dot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 6px currentColor}
+.row .ring{width:10px;height:10px;border-radius:50%;flex:none;border:2px solid}
+.row .cnt{margin-left:auto;color:var(--dim);font-size:11px}
+.row.mv{font-weight:600;margin-top:4px}
+.row.omni{font-weight:600;color:#fff}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hint{color:var(--dim);font-size:12px;padding:4px 12px}
+#right h3{margin:0 0 10px;font-size:14px;color:#fff}
+#right label{display:block;margin:0 0 9px;color:var(--dim);font-size:12px}
+#right label > input:not([type=checkbox]):not([type=color]):not([type=range]),
+#right label > select,#right label > textarea{display:block;width:100%;margin-top:3px;background:#090b13;
+  border:1px solid var(--line);border-radius:5px;padding:5px 7px}
+#right textarea{min-height:90px;resize:vertical}
+#right input[type=color]{display:block;margin-top:3px;width:100%;height:30px;padding:1px;background:#090b13;border:1px solid var(--line);border-radius:5px}
+#right input[type=range]{width:100%}
+#right .sn{display:flex;align-items:center;gap:8px;margin-top:3px}
+#right .sn input[type=range]{flex:1;min-width:0}
+#right .sn input[type=number]{width:74px;flex:none;background:#090b13;border:1px solid var(--line);border-radius:5px;padding:4px 6px}
+#right .sn input:disabled{opacity:.4}
+#right .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#right .chk{display:flex;align-items:center;gap:7px;color:var(--text)}
+#right .btns{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#right .stat{font-size:12px;color:var(--dim);margin:6px 0 10px;line-height:1.6}
+#right .stat b{color:var(--text);font-weight:500}
+#right hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+#right .help{font-size:12px;color:var(--dim);line-height:1.7}
+#right .help kbd{background:#1a1e33;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--text);font-size:11px}
+#tip{position:absolute;pointer-events:none;background:rgba(10,12,22,.94);border:1px solid var(--line);
+  border-radius:6px;padding:6px 9px;font-size:12px;display:none;max-width:260px;z-index:5}
+#tip b{color:#fff}
+#toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#1b2547;border:1px solid var(--accent);
+  padding:7px 14px;border-radius:7px;font-size:12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6}
+#toast.show{opacity:1}
+#modal{position:fixed;inset:0;background:rgba(2,3,8,.6);display:flex;align-items:center;justify-content:center;z-index:20}
+#modal[hidden]{display:none}
+#modal .mbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;width:min(440px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#modal h3{margin:0 0 10px;font-size:15px;color:#fff}
+#modal #mBody{color:var(--dim);line-height:1.55}
+#modal #mBody b{color:var(--text);font-weight:600}
+#modal .mbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+#modal #mOk{background:#3a1820;border-color:#7a3340;color:#ffd0d0}
+#modal #mOk:hover{border-color:var(--danger)}
+#cloud{display:flex;align-items:center;gap:6px;flex:none;margin-left:8px}
+#cloud[hidden]{display:none}
+#cloud .cpill{border-radius:20px;font-size:12px;padding:4px 11px;cursor:default}
+#cloud .cpill.saved{color:#9fe0b0;border-color:#2f5a3c}
+#cloud .cpill.saving,#cloud .cpill.loading{color:var(--dim)}
+#cloud .cpill.unsaved{color:#ffd58a;border-color:#6a5524}
+#cloud .cpill.offline{color:#ffb0b0;border-color:#7a3340;cursor:pointer}
+#cloud .cpill.view,#cloud .cpill.empty{color:var(--dim)}
+#cloud .cpill.viewEdited,#cloud .cpill.newer{color:#ffd58a;border-color:#6a5524;cursor:pointer}
+#cloud .who{display:flex;align-items:center;gap:6px;color:var(--text);font-size:12px}
+#cloud button.login{background:#22305a;border-color:var(--accent);color:#fff}
+#modal .lf{display:block;margin:0 0 10px;color:var(--dim);font-size:12px}
+#modal .lf input{display:block;width:100%;margin-top:4px;background:#090b13;border:1px solid var(--line);border-radius:5px;padding:7px 8px}
+#modal .lerr{color:#ffb0b0;margin:0 0 10px}
+#modal #mOk:not(.danger){background:#22305a;border-color:var(--accent);color:#fff}
+#modal .hlist{max-height:55vh;overflow-y:auto;margin:0 -4px}
+#modal .hrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px}
+#modal .hrow i{color:var(--dim)}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">OMNI<span>VERSE</span></div>
+    <button id="bNew" title="Start a new, empty omniverse">New</button>
+    <button id="bOpen" title="Open a saved omniverse file (Ctrl+O)">Open</button>
+    <button id="bSave" title="Save (Ctrl+S)">Save</button>
+    <button id="bSaveAs" title="Save to a new file (Ctrl+Shift+S)">Save as</button>
+    <button id="bPng" title="Export the current view as a PNG image">Export PNG</button>
+    <div class="sep"></div>
+    <button id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="bRedo" title="Redo (Ctrl+Y)">Redo</button>
+    <div class="sep"></div>
+    <div class="seg">
+      <button id="vRoot" class="on" title="Root view (1)">Root view</button>
+      <button id="vBubble" title="Bubble view (2)">Bubble view</button>
+    </div>
+    <div class="sep"></div>
+    <div class="seg">
+      <button id="tSelect" class="on" title="Select and move (V)">Select</button>
+      <button id="tUniverse" title="Place universes (U)">+ Universe</button>
+      <button id="tMulti" title="Place a multiverse (M)">+ Multiverse</button>
+    </div>
+    <button id="bFit" title="Fit everything on screen (F)">Fit</button>
+    <span id="docname"></span>
+    <div id="cloud" hidden></div>
+  </header>
+
+  <aside id="left">
+    <div class="ptitle">Omniverse</div>
+    <div id="tree"></div>
+    <div class="hint" style="margin-top:10px">Drag a universe onto a multiverse to move it there, or onto another universe to make it a branch of that one.</div>
+  </aside>
+
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="tip"></div>
+    <div id="toast"></div>
+  </div>
+
+  <aside id="right"></aside>
+
+  <footer><span id="status"></span><span id="zoom"></span></footer>
+</div>
+<div id="modal" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <h3 id="mTitle"></h3><div id="mBody"></div>
+  <div class="mbtns"><button id="mCancel">Cancel</button><button id="mOk" class="danger">OK</button></div>
+</div></div>
+<input type="file" id="fileInput" accept=".json,application/json" style="display:none">
+
+<script>
+'use strict';
+
+/* ======================= constants & helpers ======================= */
+const FORMAT = 'omniverse-map';
+const FORMAT_VERSION = 3;
+const AUTOSAVE_KEY = 'omniverse-map-autosave-v1';
+const TIERS = [
+  {name:'Insignificant', r:7,  w:3.5},
+  {name:'Minor',         r:9,  w:5},
+  {name:'Major',         r:12, w:7},
+  {name:'Core',          r:15, w:9},
+  {name:'Megaverse',     r:20, w:12}
+];
+const PALETTE = ['#4fc3f7','#81c784','#e57373','#ba68c8','#ffb74d','#4db6ac',
+                 '#f06292','#aed581','#7986cb','#ffd54f','#a1887f','#90a4ae'];
+const BUBBLE_SPREAD = 0.45;   // how far bubbles sit from the centre, relative to root tips
+
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const smooth = x => { x = clamp(x,0,1); return x*x*(3-2*x); };
+const num = (v,d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+const fmt = t => String(Math.round(t*100)/100);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function uid(p){ return p + '_' + Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4); }
+
+function hexToRgb(h){
+  h = String(h||'').replace('#','');
+  if (h.length === 3) h = h.split('').map(c=>c+c).join('');
+  const n = parseInt(h,16);
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return [255,255,255];
+  return [(n>>16)&255,(n>>8)&255,n&255];
+}
+function rgbToHex(r,g,b){ return '#' + [r,g,b].map(v=>clamp(Math.round(v),0,255).toString(16).padStart(2,'0')).join(''); }
+function rgba(c,a){ return `rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`; }
+function mix(a,b,t){ return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; }
+function rgbToHsl(r,g,b){
+  r/=255; g/=255; b/=255;
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b); let h=0,s=0; const l=(mx+mn)/2;
+  if (mx!==mn){ const d=mx-mn; s=l>.5?d/(2-mx-mn):d/(mx+mn);
+    h = mx===r ? (g-b)/d+(g<b?6:0) : mx===g ? (b-r)/d+2 : (r-g)/d+4; h/=6; }
+  return [h*360,s,l];
+}
+function hslToHex(h,s,l){
+  h=((h%360)+360)%360/360;
+  const f=(p,q,t)=>{ if(t<0)t+=1; if(t>1)t-=1; if(t<1/6)return p+(q-p)*6*t; if(t<1/2)return q; if(t<2/3)return p+(q-p)*(2/3-t)*6; return p; };
+  let r,g,b; if(s===0){ r=g=b=l; } else { const q=l<.5?l*(1+s):l+s-l*s, p=2*l-q; r=f(p,q,h+1/3); g=f(p,q,h); b=f(p,q,h-1/3); }
+  return rgbToHex(r*255,g*255,b*255);
+}
+function shadeOf(hex){
+  const [h,s,l] = rgbToHsl(...hexToRgb(hex));
+  return hslToHex(h + (Math.random()*50-25), clamp(s + (Math.random()*.2-.1), .35, 1), clamp(l + (Math.random()*.24-.12), .4, .8));
+}
+function noise(seed, x){
+  return Math.sin(x*0.045 + seed)*0.6 + Math.sin(x*0.11 + seed*1.7)*0.3 + Math.sin(x*0.23 + seed*2.3)*0.1;
+}
+function distSeg(px,py,ax,ay,bx,by){
+  const dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy;
+  let t = l2 ? ((px-ax)*dx+(py-ay)*dy)/l2 : 0; t = clamp(t,0,1);
+  const x=ax+t*dx, y=ay+t*dy; return [Math.hypot(px-x,py-y), t];
+}
+
+/* ======================= document model ======================= */
+function defaultSettings(){
+  return { unit:'billion years', present:13.8, scale:22, thickness:1, spacing:28,
+           labels:true, links:true, rings:true, stars:true };
+}
+function newDoc(){
+  return { format:FORMAT, version:FORMAT_VERSION, name:'Untitled Omniverse', notes:'',
+           settings:defaultSettings(), multiverses:[], universes:[] };
+}
+function makeUniverse(o){
+  return Object.assign({
+    id:uid('u'), name:nextName(), tag:'', color:PALETTE[doc ? doc.universes.length % PALETTE.length : 0],
+    dir:null, multiverseId:null, parentId:null, branchTime:0,
+    endTime: doc ? doc.settings.present : 13.8, angleOffset:0, wave:0, notes:'',
+    x:0, y:0, bx:null, by:null, seed:Math.random()*1000
+  }, o);
+}
+function nextName(){
+  if (!doc) return 'Universe 1';
+  const names = new Set(doc.universes.map(u=>u.name));
+  let n = doc.universes.length + 1; while (names.has('Universe '+n)) n++;
+  return 'Universe '+n;
+}
+function makeMultiverse(o){
+  const names = new Set(doc.multiverses.map(m=>m.name));
+  let n = doc.multiverses.length + 1; while (names.has('Multiverse '+n)) n++;
+  return Object.assign({ id:uid('m'), name:'Multiverse '+n,
+    color:PALETTE[(doc.multiverses.length*5+2) % PALETTE.length], x:0, y:0, rotation:0, notes:'' }, o);
+}
+
+/* Cleans up anything loaded from a file so the rest of the program can trust it. */
+function normalize(raw){
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('The file does not contain an omniverse.');
+  const d = newDoc();
+  d.name = typeof raw.name === 'string' && raw.name.trim() ? raw.name : 'Untitled Omniverse';
+  d.notes = typeof raw.notes === 'string' ? raw.notes : '';
+  const s = Object.assign(defaultSettings(), raw.settings && typeof raw.settings === 'object' ? raw.settings : {});
+  const ds = defaultSettings();
+  d.settings = {
+    unit: typeof s.unit === 'string' ? s.unit : ds.unit,
+    present: Math.max(0.1, num(s.present, ds.present)),
+    scale: clamp(num(s.scale, ds.scale), 1, 400),
+    thickness: clamp(num(s.thickness, ds.thickness), 0.2, 4),
+    spacing: clamp(num(s.spacing, ds.spacing), 0, 120),
+    labels: !!s.labels, links: !!s.links, rings: !!s.rings, stars: !!s.stars
+  };
+  // files from version 1 had one global waviness setting; carry it over to each universe
+  const oldWave = raw.settings && raw.settings.organic && !(num(raw.version,1) >= 2) ? clamp(num(raw.settings.wobble, 7), 0, 40) : 0;
+  const seen = new Set();
+  const fresh = (id,p) => { id = id == null ? '' : String(id); if (!id || seen.has(id)) id = uid(p); seen.add(id); return id; };
+  const mvs = Array.isArray(raw.multiverses) ? raw.multiverses : [];
+  d.multiverses = mvs.filter(m=>m && typeof m==='object').map((m,i)=>({
+    id: fresh(m.id,'m'),
+    name: typeof m.name==='string' ? m.name : 'Multiverse '+(i+1),
+    color: /^#[0-9a-fA-F]{6}$/.test(m.color) ? m.color : PALETTE[i%PALETTE.length],
+    x: num(m.x,0), y: num(m.y,0), rotation: num(m.rotation,0),
+    notes: typeof m.notes==='string' ? m.notes : ''
+  }));
+  const mvIds = new Set(d.multiverses.map(m=>m.id));
+  const us = Array.isArray(raw.universes) ? raw.universes : [];
+  d.universes = us.filter(u=>u && typeof u==='object').map((u,i)=>({
+    id: fresh(u.id,'u'),
+    name: typeof u.name==='string' ? u.name : 'Universe '+(i+1),
+    tag: typeof u.tag==='string' ? u.tag : '',
+    color: /^#[0-9a-fA-F]{6}$/.test(u.color) ? u.color : PALETTE[i%PALETTE.length],
+    dir: u.dir == null || !Number.isFinite(Number(u.dir)) ? null : Number(u.dir),
+    multiverseId: u.multiverseId != null && mvIds.has(String(u.multiverseId)) ? String(u.multiverseId) : null,
+    parentId: u.parentId != null ? String(u.parentId) : null,
+    branchTime: Math.max(0, num(u.branchTime,0)),
+    endTime: Math.max(0.05, num(u.endTime, d.settings.present)),
+    angleOffset: clamp(num(u.angleOffset,0),-180,180),
+    wave: clamp(num(u.wave, oldWave), 0, 40),
+    notes: typeof u.notes==='string' ? u.notes : '',
+    x: num(u.x,0), y: num(u.y,0),
+    bx: u.bx == null || !Number.isFinite(Number(u.bx)) ? null : Number(u.bx),
+    by: u.by == null || !Number.isFinite(Number(u.by)) ? null : Number(u.by),
+    seed: num(u.seed, Math.random()*1000)
+  }));
+  if (d.universes.some(u=>u.bx==null || u.by==null)) d.universes.forEach(u=>{ if (u.bx==null || u.by==null){ u.bx=null; u.by=null; } });
+  enforceInvariants(d);
+  reconcileTimes(d);
+  return d;
+}
+
+/* A branch always shares its parent's multiverse; trees never loop. */
+function enforceInvariants(d){
+  const byId = new Map(d.universes.map(u=>[u.id,u]));
+  for (const u of d.universes){
+    if (u.parentId && (!byId.has(u.parentId) || u.parentId === u.id)) u.parentId = null;
+  }
+  for (const u of d.universes){
+    const visited = new Set([u.id]); let p = u.parentId ? byId.get(u.parentId) : null;
+    while (p){ if (visited.has(p.id)){ u.parentId = null; break; } visited.add(p.id); p = p.parentId ? byId.get(p.parentId) : null; }
+  }
+  const rootOf = u => { let r = u; while (r.parentId) r = byId.get(r.parentId); return r; };
+  for (const u of d.universes){
+    if (!u.parentId) u.branchTime = 0;
+    else u.multiverseId = rootOf(u).multiverseId;
+  }
+}
+
+function exampleDoc(){
+  const d = newDoc(); d.name = 'Example Omniverse';
+  d.notes = 'A small sample to show how things work. Use New to start from scratch.';
+  const prevDoc = doc; doc = d;
+  const A = makeMultiverse({name:'Alpha Cluster', color:'#7aa7ff', x:-330, y:0, rotation:0}); d.multiverses.push(A);
+  const B = makeMultiverse({name:'Beta Cluster', color:'#ff8a80', x:360, y:-30, rotation:40}); d.multiverses.push(B);
+  const U = o => { const u = makeUniverse(o); d.universes.push(u); return u; };
+  const a1 = U({name:'Prime', tag:'1.0', color:'#4fc3f7', multiverseId:A.id});
+  const a2 = U({name:'Mirror', tag:'1.1', color:'#81c784', multiverseId:A.id, parentId:a1.id, branchTime:3.5});
+  U({name:'Shattered', tag:'1.2', color:'#aed581', multiverseId:A.id, parentId:a2.id, branchTime:8.2});
+  U({name:'Echo', tag:'1.3', color:'#4dd0e1', multiverseId:A.id, parentId:a1.id, branchTime:9.6});
+  const a5 = U({name:'Ember', tag:'2.0', color:'#ff8a65', multiverseId:A.id});
+  U({name:'Ashfall', tag:'2.1', color:'#ffb74d', multiverseId:A.id, parentId:a5.id, branchTime:6.1});
+  U({name:'Verdant', tag:'3.0', color:'#66bb6a', multiverseId:A.id});
+  const b1 = U({name:'Crimson', tag:'1.0', color:'#e57373', multiverseId:B.id});
+  U({name:'Rust', tag:'1.1', color:'#ff8a65', multiverseId:B.id, parentId:b1.id, branchTime:5});
+  U({name:'Rose', tag:'1.2', color:'#f06292', multiverseId:B.id, parentId:b1.id, branchTime:10.4});
+  U({name:'Violet', tag:'2.0', color:'#ba68c8', multiverseId:B.id});
+  U({name:'Wanderer', tag:'?', color:'#ffe082', x:20, y:-330, endTime:6});
+  doc = prevDoc;
+  return d;
+}
+
+/* ======================= app state ======================= */
+let doc = null;
+let L = null;                 // layout from the last computeLayout()
+let view = 'root';            // 'root' | 'bubble'
+let tool = 'select';          // 'select' | 'universe' | 'multiverse'
+let selection = [];           // [{type:'u'|'m', id}]
+let cam = {x:0, y:0, z:1};
+let fileHandle = null, dirty = false;
+let undoStack = [], redoStack = [], lastSnap = '';
+let hover = null, ghost = null, drag = null, spaceDown = false;
+let W = 0, H = 0, DPR = 1;
+
+const canvas = $('#cv'), ctx = canvas.getContext('2d');
+const stars = Array.from({length:260}, () => ({x:Math.random(), y:Math.random(), r:Math.random()*1.1+0.2, a:Math.random()*0.5+0.15}));
+
+const U = id => doc.universes.find(u=>u.id===id);
+const M = id => doc.multiverses.find(m=>m.id===id);
+const isSel = (type,id) => selection.some(s=>s.type===type && s.id===id);
+const labelOf = u => (u.tag ? u.tag + ' ' : '') + u.name;
+
+/* ======================= layout ======================= */
+/* Makes the saved times match what is drawn: a branch can't split after its parent's present,
+   and a universe's present can't come before its own split. Runs parents before children. */
+function reconcileTimes(d){
+  const byId = new Map(d.universes.map(u=>[u.id,u]));
+  const kids = new Map();
+  for (const u of d.universes) if (u.parentId && byId.has(u.parentId)){ if (!kids.has(u.parentId)) kids.set(u.parentId, []); kids.get(u.parentId).push(u); }
+  const seen = new Set();
+  const fix = (u, p) => {
+    if (seen.has(u.id)) return; seen.add(u.id);
+    if (!p) u.branchTime = 0;
+    else u.branchTime = clamp(u.branchTime, 0, p.endTime);
+    const minEnd = Math.ceil((u.branchTime + 0.05)*100)/100;
+    if (!(u.endTime >= minEnd)) u.endTime = minEnd;
+    for (const c of kids.get(u.id) || []) fix(c, u);
+  };
+  for (const u of d.universes) if (!u.parentId || !byId.has(u.parentId)) fix(u, null);
+}
+function computeLayout(){
+  reconcileTimes(doc);
+  const S = doc.settings, scale = S.scale;
+  const byId = new Map(doc.universes.map(u=>[u.id,u]));
+  const kids = new Map(doc.universes.map(u=>[u.id,[]]));
+  const roots = [];
+  for (const u of doc.universes){
+    if (u.parentId && byId.has(u.parentId)) kids.get(u.parentId).push(u); else roots.push(u);
+  }
+  for (const k of kids.values()) k.sort((a,b)=>a.branchTime-b.branchTime);
+  const wt = new Map();
+  const weight = u => { if (wt.has(u.id)) return wt.get(u.id); let w = 1; for (const c of kids.get(u.id)) w += weight(c); wt.set(u.id,w); return w; };
+
+  const groups = [], gByKey = new Map();
+  for (const m of doc.multiverses){
+    const g = {key:m.id, mv:m, origin:{x:m.x, y:m.y}, roots:[], members:[], maxT:0};
+    groups.push(g); gByKey.set(g.key, g);
+  }
+  for (const r of roots){
+    if (r.multiverseId && gByKey.has(r.multiverseId)) gByKey.get(r.multiverseId).roots.push(r);
+    else { const g = {key:r.id, mv:null, origin:{x:r.x, y:r.y}, roots:[r], members:[], maxT:0}; groups.push(g); gByKey.set(g.key,g); }
+  }
+  const uni = new Map();
+
+  function assign(u, a0, a1, g, depth){
+    const off = (u.angleOffset||0) * Math.PI/180; a0 += off; a1 += off;
+    const ks = kids.get(u.id), per = (a1-a0)/weight(u);
+    const left = [], right = [];
+    ks.forEach((c,i)=>(i%2 ? right : left).push(c));
+    let cur = a0;
+    for (const c of left){ const w = weight(c)*per; assign(c, cur, cur+w, g, depth+1); cur += w; }
+    const target = cur + per/2; cur += per;
+    for (const c of right.slice().reverse()){ const w = weight(c)*per; assign(c, cur, cur+w, g, depth+1); cur += w; }
+    uni.set(u.id, {u, g, target, autoTarget:target, depth, parent:null, samples:null});
+    g.members.push(u.id);
+  }
+  for (const g of groups){
+    const total = g.roots.reduce((s,r)=>s+weight(r),0);
+    let a0, a1;
+    if (g.mv){ a0 = (g.mv.rotation-90)*Math.PI/180; a1 = a0 + Math.PI*2; }
+    else { const w = Math.min(Math.PI*2, 0.55*total); a0 = -Math.PI/2 - w/2; a1 = a0 + w; }
+    let cur = a0; const per = (a1-a0)/Math.max(1,total);
+    for (const r of g.roots){ const w = weight(r)*per; assign(r, cur, cur+w, g, 0); cur += w; }
+  }
+
+  /* Directions are fixed per universe (u.dir), so adding or deleting one never moves the others.
+     The automatic spread above is only used the first time a universe is laid out.
+     Effective direction = dir + multiverse rotation + the direction nudges of it and its ancestors. */
+  const cum = new Map();
+  const cumOf = u => { if (cum.has(u.id)) return cum.get(u.id); const p = u.parentId && byId.has(u.parentId) ? byId.get(u.parentId) : null;
+    const v = (p ? cumOf(p) : 0) + (u.angleOffset || 0); cum.set(u.id, v); return v; };
+  for (const info of uni.values()){
+    const u = info.u, rot = info.g.mv ? info.g.mv.rotation : 0, c = cumOf(u);
+    if (u.dir == null) u.dir = Math.round((info.autoTarget*180/Math.PI - rot - c)*100)/100;
+    info.target = (u.dir + rot + c) * Math.PI/180;
+  }
+
+  // how much a universe matters: its own length plus the lengths of everything that branched from it
+  const len = u => u.endTime - (u.parentId && byId.has(u.parentId) ? u.branchTime : 0);
+  const subLen = new Map();
+  const subLenOf = u => { if (subLen.has(u.id)) return subLen.get(u.id); let v = len(u); for (const c of kids.get(u.id)) v += subLenOf(c); subLen.set(u.id, v); return v; };
+  let maxLen = 0.1, maxSub = 0.1;
+  for (const u of doc.universes){ maxLen = Math.max(maxLen, len(u)); maxSub = Math.max(maxSub, subLenOf(u)); }
+  function build(u, pInfo){
+    const info = uni.get(u.id), g = info.g;
+    info.parent = pInfo;
+    let tb = 0, thS = info.target, oxS = 0, oyS = 0, colS = [255,255,255];
+    if (pInfo){
+      tb = clamp(u.branchTime, 0, pInfo.te);
+      const s = sampleAt(pInfo, tb); thS = s.th; oxS = s.ox; oyS = s.oy; colS = s.col;
+    }
+    const te = Math.max(tb + 0.05, u.endTime);
+    const span = (te - tb) * scale;
+    const N = Math.max(10, Math.min(260, Math.ceil(span/5)));
+    const easeLen = Math.min(1, 90/Math.max(1,span));
+    const own = hexToRgb(u.color);
+    const samples = new Array(N+1);
+    for (let i=0; i<=N; i++){
+      const s = i/N, t = tb + (te-tb)*s, r = t*scale;
+      const e = smooth(s/easeLen);
+      const th = thS + (info.target - thS)*e;
+      const px = -Math.sin(th), py = Math.cos(th);
+      const ramp = pInfo ? e : Math.min(1, r/60);
+      const w = (u.wave||0) * noise(u.seed, r) * ramp;
+      const ox = px*w + oxS*(1-e), oy = py*w + oyS*(1-e);
+      const col = mix(colS, own, smooth(pInfo ? s/0.6 : s/0.85));
+      samples[i] = {t, th, ox, oy, col, x:g.origin.x + Math.cos(th)*r + ox, y:g.origin.y + Math.sin(th)*r + oy};
+    }
+    // line thickness: grows with every branch still to split off further along this line,
+    // and with how long the line is; thins a little toward the present
+    const base = 4 * (S.thickness || 1) * (0.7 + 0.6*Math.min(1, (te - tb)/maxLen));
+    const ks = kids.get(u.id).map(c => ({tb: clamp(c.branchTime, tb, te), w: 0.4*weight(c) + 1.6*subLenOf(c)/maxLen}));
+    const ramp = Math.max(0.05, (te - tb)*0.04);
+    let maxW = 0;
+    for (const smp of samples){
+      let down = 0;
+      for (const k of ks) down += k.w * clamp((k.tb - smp.t)/ramp + 1, 0, 1);
+      smp.w = base * (1 + 0.3*Math.sqrt(down)) * (1 - 0.25*(smp.t - tb)/Math.max(1e-6, te - tb));
+      if (smp.w > maxW) maxW = smp.w;
+    }
+    const imp = Math.sqrt(subLenOf(u)/maxSub);
+    Object.assign(info, {tb, te, samples, tip:samples[N], maxW, imp, r: 6 + 14*imp, rank: rankName(imp)});
+    g.maxT = Math.max(g.maxT, te);
+    for (const c of kids.get(u.id)) build(c, info);
+  }
+  for (const g of groups) for (const r of g.roots) build(r, null);
+
+  // bubble view positions ("head-on" view of each thread's present moment)
+  for (const g of groups){
+    for (const id of g.members){
+      const info = uni.get(id), u = info.u;
+      if (!g.mv && !u.parentId) info.bubble = {x:g.origin.x, y:g.origin.y};
+      else if (u.bx != null) info.bubble = {x:g.origin.x + u.bx, y:g.origin.y + u.by};
+      else info.bubble = {x:g.origin.x + (info.tip.x-g.origin.x)*BUBBLE_SPREAD, y:g.origin.y + (info.tip.y-g.origin.y)*BUBBLE_SPREAD};
+      info.bubble0 = {x:info.bubble.x, y:info.bubble.y};
+    }
+  }
+  // keep bubbles a minimum distance apart: each multiverse is one pool, all standalone universes another
+  const pinned = drag && (drag.kind === 'bubble' || drag.kind === 'origin') ? drag.id : null;
+  const pools = groups.filter(g=>g.mv).map(g=>g.members.map(id=>uni.get(id)));
+  pools.push(groups.filter(g=>!g.mv).flatMap(g=>g.members.map(id=>uni.get(id))));
+  for (const pool of pools) separateBubbles(pool, S.spacing, pinned);
+  for (const g of groups){
+    let R = 0;
+    for (const id of g.members){
+      const info = uni.get(id);
+      R = Math.max(R, Math.hypot(info.bubble.x-g.origin.x, info.bubble.y-g.origin.y) + info.r);
+    }
+    g.encR = Math.max(60, R + 30);
+  }
+  L = {groups, gByKey, uni, kids, byId};
+  return L;
+}
+function rankName(imp){ return TIERS[imp < 0.3 ? 0 : imp < 0.45 ? 1 : imp < 0.65 ? 2 : imp < 0.85 ? 3 : 4].name; }
+/* Pushes overlapping bubbles apart until every pair is at least `gap` apart (edge to edge).
+   The bubble being dragged stays under the cursor and the others make room for it. */
+function separateBubbles(pool, gap, pinnedId){
+  if (pool.length < 2) return;
+  const b = pool.map((info,i)=>({info, x:info.bubble.x, y:info.bubble.y, r:info.r, pin:info.u.id===pinnedId, i}));
+  for (let iter=0; iter<40; iter++){
+    let moved = false;
+    for (let i=0; i<b.length; i++) for (let j=i+1; j<b.length; j++){
+      const A = b[i], B = b[j];
+      if (A.pin && B.pin) continue;
+      const need = A.r + B.r + gap;
+      let dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
+      if (d >= need - 0.01) continue;
+      if (d < 0.001){ const a = A.i*2.399 + B.i*0.7; dx = Math.cos(a); dy = Math.sin(a); d = 0.001; }
+      const push = need - d, ux = dx/Math.hypot(dx,dy), uy = dy/Math.hypot(dx,dy);
+      const wa = A.pin ? 0 : B.pin ? 1 : 0.5, wb = 1 - wa;
+      A.x -= ux*push*wa; A.y -= uy*push*wa; B.x += ux*push*wb; B.y += uy*push*wb;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  for (const o of b) o.info.bubble = {x:o.x, y:o.y};
+}
+function sampleAt(info, t){
+  const sm = info.samples, N = sm.length-1;
+  const f = clamp((t - info.tb)/Math.max(1e-9, info.te - info.tb), 0, 1)*N;
+  const i = Math.min(N-1, Math.floor(f)), k = f - i;
+  if (N < 1) return sm[0];
+  const a = sm[i], b = sm[i+1];
+  return { t, th:a.th+(b.th-a.th)*k, ox:a.ox+(b.ox-a.ox)*k, oy:a.oy+(b.oy-a.oy)*k,
+           x:a.x+(b.x-a.x)*k, y:a.y+(b.y-a.y)*k, col:mix(a.col,b.col,k) };
+}
+function descendants(u){
+  const out = []; const stack = [...(L.kids.get(u.id)||[])];
+  while (stack.length){ const c = stack.pop(); out.push(c); stack.push(...(L.kids.get(c.id)||[])); }
+  return out;
+}
+function groupOf(u){ const info = L.uni.get(u.id); return info ? info.g : null; }
+/* Where a universe currently is on screen in the active view (world coords). */
+function posOf(u){
+  const info = L.uni.get(u.id); if (!info) return {x:u.x, y:u.y};
+  return view === 'bubble' ? info.bubble : info.tip;
+}
+
+/* ======================= undo / save state ======================= */
+function snapshot(){ return JSON.stringify(doc); }
+function resetHistory(){ undoStack = []; redoStack = []; lastSnap = snapshot(); updateButtons(); }
+function commit(){
+  reconcileTimes(doc);
+  const s = snapshot();
+  if (s === lastSnap) return;
+  undoStack.push(lastSnap); if (undoStack.length > 300) undoStack.shift();
+  redoStack = []; lastSnap = s; dirty = true; autosave(s); updateButtons();
+}
+function undo(){
+  commit();
+  if (!undoStack.length) return;
+  redoStack.push(lastSnap); lastSnap = undoStack.pop(); doc = JSON.parse(lastSnap);
+  afterDocSwap();
+}
+function redo(){
+  if (!redoStack.length) return;
+  undoStack.push(lastSnap); lastSnap = redoStack.pop(); doc = JSON.parse(lastSnap);
+  afterDocSwap();
+}
+function afterDocSwap(){
+  dirty = true; autosave(lastSnap);
+  computeLayout();
+  selection = selection.filter(s => s.type==='u' ? U(s.id) : M(s.id));
+  refreshAll(); updateButtons();
+}
+function autosave(s){ try { localStorage.setItem(AUTOSAVE_KEY, s); } catch(e) { /* storage full or blocked */ } if (typeof cloudChanged === 'function') cloudChanged(); }
+function updateButtons(){
+  $('#bUndo').disabled = !undoStack.length && snapshot() === lastSnap;
+  $('#bRedo').disabled = !redoStack.length;
+  $('#docname').textContent = (doc ? doc.name : '') + (fileHandle ? ' — ' + fileHandle.name : '') + (dirty ? ' •' : '');
+  document.title = (dirty ? '• ' : '') + (doc ? doc.name : 'Omniverse') + ' | Omniverse Map Editor';
+}
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._h); toast._h = setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+/* ======================= directions ======================= */
+const round2 = v => Math.round(v*100)/100;
+const angDist = (a,b) => { const d = Math.abs(a-b) % 360; return d > 180 ? 360 - d : d; };
+function cumOffsetOf(u){ let s = 0, c = u, n = 0; while (c && n++ < 100000){ s += c.angleOffset || 0; c = c.parentId ? U(c.parentId) : null; } return s; }
+function rotOfU(u){ let r = u, n = 0; while (r.parentId && n++ < 100000){ const p = U(r.parentId); if (!p) break; r = p; }
+  const m = r.multiverseId ? M(r.multiverseId) : null; return m ? m.rotation : 0; }
+function effDir(u){ return u.dir + rotOfU(u) + cumOffsetOf(u); }
+function setEffDir(u, a){ u.dir = round2(a - rotOfU(u) - cumOffsetOf(u)); }
+/* Points a new or moved universe into the widest open gap. Its own branches turn with it, keeping their shape. */
+function aimIntoGap(u){
+  computeLayout();
+  const info = L.uni.get(u.id); if (!info) return;
+  const sub = new Set([u.id, ...descendants(u).map(d=>d.id)]);
+  const others = info.g.members.filter(id=>!sub.has(id)).map(id=>L.uni.get(id).target*180/Math.PI);
+  const pInfo = u.parentId ? L.uni.get(u.parentId) : null;
+  const cands = [];
+  if (pInfo){ const pt = pInfo.target*180/Math.PI; for (let k=1; k<=14; k++){ cands.push([pt + k*10, k]); cands.push([pt - k*10, k]); } }
+  else { const base = info.g.mv ? info.g.mv.rotation - 90 : -90; if (!others.length) cands.push([base, 0]); else for (let a=0; a<360; a+=5) cands.push([base + a, 0]); }
+  let best = null;
+  for (const [a,k] of cands){
+    const score = (others.length ? Math.min(...others.map(o=>angDist(a,o))) : 180) - k*1.5;
+    if (!best || score > best.s) best = {a, s:score};
+  }
+  const delta = best.a - effDir(u);
+  for (const id of sub){ const x = U(id); x.dir = round2(x.dir + delta); }
+  computeLayout();
+}
+/* Runs a change and then puts every listed universe back to the direction it pointed before. */
+function keepDirections(mutate){
+  computeLayout();
+  const eff = new Map(); for (const [id,i] of L.uni) eff.set(id, i.target*180/Math.PI);
+  const r = mutate();
+  for (const [id,a] of eff){ const u = U(id); if (u) setEffDir(u, a); }
+  computeLayout();
+  return r;
+}
+/* Spreads roots out evenly again (only when asked). Clears direction nudges in that area. */
+function autoArrange(mvKey){
+  computeLayout();
+  const ids = mvKey ? (L.gByKey.get(mvKey) || {members:[]}).members : doc.universes.map(u=>u.id);
+  for (const id of ids){ const u = U(id); if (u){ u.dir = null; u.angleOffset = 0; } }
+  computeLayout();
+}
+
+/* ======================= editing operations ======================= */
+function addBranch(parent, t, extra){
+  const c = makeUniverse(Object.assign({
+    multiverseId: parent.multiverseId, parentId: parent.id,
+    branchTime: clamp(Math.round(t*10)/10, 0, parent.endTime),
+    endTime: parent.endTime, color: shadeOf(parent.color)
+  }, extra||{}));
+  doc.universes.push(c); aimIntoGap(c); return c;
+}
+function addRoot(mv, extra){
+  const c = makeUniverse(Object.assign({ multiverseId: mv.id, color: shadeOf(mv.color) }, extra||{}));
+  doc.universes.push(c); aimIntoGap(c); return c;
+}
+function addStandalone(p){
+  const c = makeUniverse({ x: Math.round(p.x), y: Math.round(p.y) });
+  doc.universes.push(c); return c;
+}
+function addMultiverse(p){
+  const m = makeMultiverse({ x: Math.round(p.x), y: Math.round(p.y) });
+  doc.multiverses.push(m); return m;
+}
+/* Moves a universe (and everything that branched from it) into a multiverse, or out to standalone.
+   Returns true when it had to be cut loose from its parent. */
+function moveToMultiverse(u, mvId, forceRoot){
+  mvId = mvId || null;
+  const subtree = [u, ...descendants(u)];
+  const parent = u.parentId ? U(u.parentId) : null;
+  let detached = false;
+  if (parent && (forceRoot || parent.multiverseId !== mvId)){
+    detached = true;
+    if (!mvId){ const p = posOf(u); u.x = Math.round(p.x); u.y = Math.round(p.y); }
+    u.parentId = null; u.branchTime = 0;
+  } else if (!parent && !mvId && u.multiverseId){
+    const p = L.uni.get(u.id) ? L.uni.get(u.id).bubble : u; u.x = Math.round(p.x); u.y = Math.round(p.y);
+  }
+  const changedGroup = detached || u.multiverseId !== mvId;
+  for (const s of subtree){ s.multiverseId = mvId; if (changedGroup){ s.bx = null; s.by = null; } }
+  if (changedGroup) aimIntoGap(u);
+  return detached;
+}
+function setParent(u, pid){
+  if (!pid){ moveToMultiverse(u, u.multiverseId, true); return; }
+  const p = U(pid); if (!p || p.id === u.id) return;
+  if (descendants(u).some(d=>d.id===p.id)) { toast("A universe can't branch from one of its own branches."); return; }
+  const oldMv = u.multiverseId;
+  u.parentId = p.id;
+  if (!(u.branchTime > 0 && u.branchTime <= p.endTime)) u.branchTime = Math.round(p.endTime*5)/10;
+  for (const s of [u, ...descendants(u)]){ s.multiverseId = p.multiverseId; if (oldMv !== p.multiverseId || !oldMv){ s.bx = null; s.by = null; } }
+  aimIntoGap(u);
+}
+/* Picks the branch that will take over a deleted universe's timeline. */
+function pickHeir(u){
+  const kids = L.kids.get(u.id) || [];
+  return kids.length ? kids[Math.floor(Math.random()*kids.length)] : null;
+}
+/* Deletes a universe. Without its branches: one branch (the heir, random unless given) inherits the
+   deleted universe's timeline, starting where it started; every other branch then splits off the heir
+   at the same moment it used to split off the deleted one. */
+function deleteUniverse(u, withBranches, heir){
+  return keepDirections(() => deleteUniverseRaw(u, withBranches, heir));
+}
+function deleteUniverseRaw(u, withBranches, heir){
+  if (withBranches){
+    const gone = new Set([u.id, ...descendants(u).map(d=>d.id)]);
+    doc.universes = doc.universes.filter(x=>!gone.has(x.id));
+    return null;
+  }
+  const kids = L.kids.get(u.id) || [];
+  if (kids.length){
+    if (!heir || !kids.includes(heir)) heir = pickHeir(u);
+    heir.parentId = u.parentId || null;
+    heir.branchTime = u.parentId ? u.branchTime : 0;
+    if (!u.parentId && !u.multiverseId){ heir.x = u.x; heir.y = u.y; heir.bx = null; heir.by = null; }
+    for (const c of kids) if (c !== heir) c.parentId = heir.id;
+  }
+  doc.universes = doc.universes.filter(x=>x.id!==u.id);
+  return heir || null;
+}
+function deleteMultiverse(m, withUniverses){
+  return keepDirections(() => deleteMultiverseRaw(m, withUniverses));
+}
+function deleteMultiverseRaw(m, withUniverses){
+  if (withUniverses){ doc.universes = doc.universes.filter(u=>u.multiverseId!==m.id); }
+  else {
+    const g = L.gByKey.get(m.id);
+    for (const r of g ? g.roots : []){
+      const p = L.uni.get(r.id).bubble;
+      r.x = Math.round(p.x); r.y = Math.round(p.y);
+      for (const s of [r, ...descendants(r)]){ s.multiverseId = null; s.bx = null; s.by = null; }
+    }
+  }
+  doc.multiverses = doc.multiverses.filter(x=>x.id!==m.id);
+}
+function groupIntoNew(ids){
+  const us = ids.map(U).filter(Boolean);
+  if (!us.length) return null;
+  let cx = 0, cy = 0;
+  for (const u of us){ const p = posOf(u); cx += p.x; cy += p.y; }
+  const m = addMultiverse({x:cx/us.length, y:cy/us.length});
+  us.sort((a,b)=>L.uni.get(a.id).depth - L.uni.get(b.id).depth);
+  let cut = 0;
+  for (const u of us){ if (moveToMultiverse(u, m.id)) cut++; computeLayout(); }
+  if (cut) toast(`${cut} universe${cut>1?'s were':' was'} split off from a parent outside the new multiverse and now start${cut>1?'':'s'} at its origin.`);
+  return m;
+}
+async function deleteSelection(withBranches){
+  const us = selection.filter(s=>s.type==='u').map(s=>U(s.id)).filter(Boolean);
+  const ms = selection.filter(s=>s.type==='m').map(s=>M(s.id)).filter(Boolean);
+  if (!us.length && !ms.length) return;
+  if (us.length === 1 && !ms.length) return confirmDeleteUniverse(us[0], withBranches);
+  if (ms.length === 1 && !us.length) return confirmDeleteMultiverse(ms[0], false);
+  computeLayout();
+  const ids = new Set(us.map(u=>u.id));
+  const extra = withBranches ? new Set(us.flatMap(u=>descendants(u).map(d=>d.id)).filter(id=>!ids.has(id))).size : 0;
+  const parts = [];
+  if (us.length) parts.push(`<b>${us.length}</b> universe${us.length>1?'s':''}` + (extra ? ` plus <b>${extra}</b> branch${extra>1?'es':''} of them` : ''));
+  if (ms.length) parts.push(`<b>${ms.length}</b> multiverse${ms.length>1?'s':''} (the universes inside become standalone)`);
+  let msg = `This will delete ${parts.join(' and ')}.`;
+  if (us.length && !withBranches) msg += `<br><br>Branches of a deleted universe are kept: one of them, picked at random, takes over its timeline, and the others branch off that one at the same moments as before.`;
+  if (!await ask('Delete selected items?', msg, 'Delete')) return;
+  for (const u of us){ if (U(u.id)){ computeLayout(); deleteUniverse(u, withBranches); } }
+  for (const m of ms){ if (M(m.id)){ computeLayout(); deleteMultiverse(m, false); } }
+  selection = []; computeLayout(); commit(); refreshAll();
+  toast('Deleted. Press Ctrl+Z to undo.');
+}
+async function confirmDeleteUniverse(u, withBranches){
+  computeLayout();
+  const kids = L.kids.get(u.id) || [], all = descendants(u), name = esc(labelOf(u));
+  let msg, heir = null;
+  if (withBranches && all.length){
+    msg = `This deletes <b>${name}</b> and all <b>${all.length}</b> universe${all.length>1?'s':''} that branch from it.`;
+  } else if (kids.length){
+    heir = pickHeir(u);
+    const others = kids.filter(c=>c!==heir);
+    msg = `<b>${esc(labelOf(heir))}</b> (picked at random) will take over ${name}'s timeline, starting ${u.parentId ? `where ${name} split off at ${fmt(u.branchTime)} ${esc(doc.settings.unit)}` : 'at the origin'}.`;
+    if (others.length) msg += ` ${others.map(c=>'<b>'+esc(labelOf(c))+'</b>').join(', ')} will branch off ${esc(labelOf(heir))} at the same moment${others.length>1?'s':''} as before.`;
+  } else {
+    msg = `This deletes <b>${name}</b>. It has no branches.`;
+  }
+  if (!await ask(`Delete ${name}?`, msg, 'Delete')) return;
+  if (!U(u.id)) return;
+  computeLayout();
+  deleteUniverse(u, withBranches, heir);
+  selection = []; commit(); refreshAll();
+  toast('Deleted. Press Ctrl+Z to undo.');
+}
+async function confirmDeleteMultiverse(m, withUniverses){
+  computeLayout();
+  const g = L.gByKey.get(m.id), n = g ? g.members.length : 0, name = esc(m.name);
+  const msg = withUniverses
+    ? `This deletes <b>${name}</b> and all <b>${n}</b> universe${n===1?'':'s'} inside it.`
+    : `This deletes <b>${name}</b>. ${n ? `Its <b>${n}</b> universe${n===1?'':'s'} will be kept as standalone universes.` : 'It has no universes.'}`;
+  if (!await ask(`Delete ${name}?`, msg, 'Delete')) return;
+  if (!M(m.id)) return;
+  computeLayout(); deleteMultiverse(m, withUniverses);
+  selection = []; commit(); refreshAll();
+  toast('Deleted. Press Ctrl+Z to undo.');
+}
+
+/* A small in-app confirmation box. Resolves true if the person confirms. */
+function ask(title, html, okLabel, cancelLabel){
+  return new Promise(resolve => {
+    const box = $('#modal');
+    $('#mTitle').textContent = title; $('#mBody').innerHTML = html; $('#mOk').textContent = okLabel || 'OK';
+    $('#mCancel').textContent = cancelLabel || 'Cancel'; $('#mCancel').hidden = cancelLabel === null;
+    box.hidden = false; (cancelLabel === null ? $('#mOk') : $('#mCancel')).focus();
+    const done = v => { box.hidden = true; document.removeEventListener('keydown', key, true); $('#mOk').onclick = $('#mCancel').onclick = box.onclick = null; resolve(v); };
+    const key = e => {
+      if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); done(false); }
+      else if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); done(document.activeElement !== $('#mCancel')); }
+      else e.stopPropagation();
+    };
+    document.addEventListener('keydown', key, true);
+    $('#mOk').onclick = () => done(true);
+    $('#mCancel').onclick = () => done(false);
+    box.onclick = e => { if (e.target === box) done(false); };
+  });
+}
+
+/* ======================= camera ======================= */
+function toWorld(e){
+  const r = canvas.getBoundingClientRect();
+  return { x:(e.clientX - r.left - W/2)/cam.z + cam.x, y:(e.clientY - r.top - H/2)/cam.z + cam.y };
+}
+function toScreen(x,y){ return [(x-cam.x)*cam.z + W/2, (y-cam.y)*cam.z + H/2]; }
+function fit(){
+  if (!L) computeLayout();
+  let x0=Infinity, y0=Infinity, x1=-Infinity, y1=-Infinity;
+  const add = (x,y,r=0)=>{ x0=Math.min(x0,x-r); y0=Math.min(y0,y-r); x1=Math.max(x1,x+r); y1=Math.max(y1,y+r); };
+  for (const g of L.groups){
+    add(g.origin.x, g.origin.y, 40);
+    if (view === 'bubble'){ if (g.mv) add(g.origin.x, g.origin.y, g.encR + 30); }
+    for (const id of g.members){
+      const info = L.uni.get(id);
+      if (view === 'bubble') add(info.bubble.x, info.bubble.y, 30);
+      else for (let i=0; i<info.samples.length; i+=4) add(info.samples[i].x, info.samples[i].y, 10);
+      if (view !== 'bubble') add(info.tip.x, info.tip.y, 20);
+    }
+  }
+  if (!isFinite(x0)){ cam = {x:0, y:0, z:1}; requestDraw(); return; }
+  const pad = 60;
+  cam.x = (x0+x1)/2; cam.y = (y0+y1)/2;
+  cam.z = clamp(Math.min((W-pad*2)/Math.max(1,x1-x0), (H-pad*2)/Math.max(1,y1-y0)), 0.05, 4);
+  requestDraw();
+}
+function focusOn(type, id){
+  let p = null;
+  if (type==='u'){ const u = U(id); if (u) p = posOf(u); }
+  else { const m = M(id); if (m) p = {x:m.x, y:m.y}; }
+  if (p){ cam.x = p.x; cam.y = p.y; requestDraw(); }
+}
+
+/* ======================= drawing ======================= */
+let drawQueued = false;
+function requestDraw(){ if (!drawQueued){ drawQueued = true; requestAnimationFrame(draw); } }
+function resize(){
+  const r = $('#stage').getBoundingClientRect();
+  DPR = window.devicePixelRatio || 1; W = Math.max(1, r.width); H = Math.max(1, r.height);
+  canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
+  requestDraw();
+}
+function setWorld(){ ctx.setTransform(DPR*cam.z, 0, 0, DPR*cam.z, DPR*(W/2 - cam.x*cam.z), DPR*(H/2 - cam.y*cam.z)); }
+function setScreen(){ ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+
+function draw(){
+  drawQueued = false;
+  computeLayout();
+  setScreen();
+  ctx.fillStyle = '#04050a'; ctx.fillRect(0,0,W,H);
+  if (doc.settings.stars){
+    for (const s of stars){ ctx.fillStyle = `rgba(200,210,255,${s.a})`; ctx.fillRect(s.x*W, s.y*H, s.r, s.r); }
+  }
+  if (view === 'root') drawRoots(); else drawBubbles();
+  drawGhost();
+  $('#zoom').textContent = Math.round(cam.z*100) + '%';
+}
+
+function strokePath(info, pass){
+  const sm = info.samples, z = cam.z;
+  if (pass === 'sel'){
+    // one continuous stroke, so the see-through highlight never doubles up where pieces meet
+    ctx.beginPath(); ctx.moveTo(sm[0].x, sm[0].y);
+    for (let k=1; k<sm.length; k++) ctx.lineTo(sm[k].x, sm[k].y);
+    ctx.lineWidth = info.maxW + 8/z; ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.stroke();
+    return;
+  }
+  // solid line drawn in short pieces, each with its own colour gradient, so the colour flows smoothly
+  // piece length adapts to zoom (about 8 screen pixels), and pieces off screen are skipped
+  const step = sm.length > 1 ? Math.hypot(sm[1].x-sm[0].x, sm[1].y-sm[0].y) || 1 : 1;
+  const CH = clamp(Math.round(8/(step*z)), 1, 12);
+  const vx0 = cam.x - W/2/z, vx1 = cam.x + W/2/z, vy0 = cam.y - H/2/z, vy1 = cam.y + H/2/z, m = info.maxW;
+  for (let i=0; i<sm.length-1; i+=CH){
+    const j = Math.min(sm.length-1, i+CH), a = sm[i], b = sm[j];
+    if (Math.max(a.x,b.x) < vx0-m || Math.min(a.x,b.x) > vx1+m || Math.max(a.y,b.y) < vy0-m || Math.min(a.y,b.y) > vy1+m) continue;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y);
+    for (let k=i+1; k<=j; k++) ctx.lineTo(sm[k].x, sm[k].y);
+    const same = Math.abs(a.col[0]-b.col[0]) + Math.abs(a.col[1]-b.col[1]) + Math.abs(a.col[2]-b.col[2]) < 3;
+    if (same) ctx.strokeStyle = rgba(a.col, 1);
+    else { const grd = ctx.createLinearGradient(a.x, a.y, b.x, b.y); grd.addColorStop(0, rgba(a.col, 1)); grd.addColorStop(1, rgba(b.col, 1)); ctx.strokeStyle = grd; }
+    ctx.lineWidth = Math.max(sm[(i+j)>>1].w, 1.2/z);
+    ctx.stroke();
+  }
+}
+
+function drawRoots(){
+  const S = doc.settings, z = cam.z;
+  setWorld();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (S.rings){
+    const pxStep = 70/z, step = niceStep(pxStep / S.scale);
+    ctx.lineWidth = 1/z;
+    for (const g of L.groups){
+      if (!g.mv || g.maxT <= 0) continue;
+      ctx.strokeStyle = rgba(hexToRgb(g.mv.color), 0.07);
+      for (let t=step; t<=g.maxT+1e-6; t+=step){ ctx.beginPath(); ctx.arc(g.origin.x, g.origin.y, t*S.scale, 0, Math.PI*2); ctx.stroke(); }
+    }
+  }
+  const infos = [...L.uni.values()].sort((a,b)=>b.depth-a.depth);
+  for (const info of infos) if (isSel('u', info.u.id) || (hover && hover.type==='u' && hover.id===info.u.id)) strokePath(info, 'sel');
+  for (const info of infos) strokePath(info, 'core');
+
+  // origins (the big bang of each multiverse / standalone universe)
+  for (const g of L.groups){
+    const col = g.mv ? hexToRgb(g.mv.color) : [255,255,255];
+    const R = g.mv ? 34 : 16;
+    const grd = ctx.createRadialGradient(g.origin.x, g.origin.y, 0, g.origin.x, g.origin.y, R);
+    grd.addColorStop(0, 'rgba(255,255,255,0.95)'); grd.addColorStop(0.25, rgba(mix(col,[255,255,255],.6),0.55)); grd.addColorStop(1, rgba(col,0));
+    ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(g.origin.x, g.origin.y, R, 0, Math.PI*2); ctx.fill();
+    const sel = g.mv ? isSel('m', g.mv.id) : false;
+    if (sel || (hover && g.mv && hover.type==='m' && hover.id===g.mv.id)){
+      ctx.strokeStyle = sel ? '#ffffff' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5/z;
+      ctx.setLineDash([4/z, 3/z]); ctx.beginPath(); ctx.arc(g.origin.x, g.origin.y, 14/z + 6, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  // tips (present moment of each universe)
+  for (const info of infos){
+    const t = info.tip, tw = t.w;
+    ctx.fillStyle = info.u.color; ctx.beginPath(); ctx.arc(t.x, t.y, Math.max(tw*0.9, 2.5/z), 0, Math.PI*2); ctx.fill();
+    if (isSel('u', info.u.id)){ ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5/z; ctx.beginPath(); ctx.arc(t.x, t.y, tw + 5/z, 0, Math.PI*2); ctx.stroke(); }
+  }
+  // labels in screen space so they stay readable at any zoom
+  setScreen();
+  const lp = new LabelPlacer();
+  for (const info of infos){
+    const sm = info.samples;
+    for (let i=0; i<sm.length-1; i++){
+      const [ax,ay] = toScreen(sm[i].x, sm[i].y), [bx,by] = toScreen(sm[i+1].x, sm[i+1].y);
+      lp.addSeg(ax, ay, bx, by, Math.max(sm[i].w*z, 1.2)/2 + 2);
+    }
+    const [tx,ty] = toScreen(info.tip.x, info.tip.y);
+    lp.addCircle(tx, ty, Math.max(info.tip.w*z, 3) + 2);
+  }
+  for (const g of L.groups){
+    const [ox,oy] = toScreen(g.origin.x, g.origin.y); lp.addCircle(ox, oy, 10);
+    if (!g.mv) continue;
+    const [sx,sy] = toScreen(g.origin.x, g.origin.y - g.maxT*S.scale);
+    const y = Math.min(sy - 26, oy - 26);
+    drawLabel(lp, g.mv.name, mvFont, rgba(mix(hexToRgb(g.mv.color),[255,255,255],.3), .97), sx, y, [{dx:0, dy:0, fixed:true}]);
+  }
+  if (S.labels){
+    for (const info of infos){
+      const [sx,sy] = toScreen(info.tip.x, info.tip.y);
+      const th = info.tip.th, r = Math.max(info.tip.w*z, 3) + 6;
+      const cands = [];
+      for (const d of [r, r + 14, r + 30])
+        for (const a of [0, 0.6, -0.6, 1.2, -1.2, Math.PI/2, -Math.PI/2, 2.2, -2.2, Math.PI]) cands.push(dirCand(th + a, d));
+      drawLabel(lp, labelOf(info.u), uniFont, rgba(mix(hexToRgb(info.u.color),[255,255,255],.35), 1), sx, sy, cands);
+    }
+  }
+}
+
+/* ---------- label placement: tries spots around each item and keeps the first that is clear ---------- */
+const uniFont = '11px "Segoe UI",system-ui,sans-serif';
+const mvFont = '600 15px "Segoe UI",system-ui,sans-serif';
+class LabelPlacer {
+  constructor(){ this.cell = 48; this.grid = new Map(); this.stamp = 0; }
+  _add(o, x0, y0, x1, y1){
+    if (x1 < -100 || y1 < -100 || x0 > W + 100 || y0 > H + 100) return;
+    const c = this.cell;
+    for (let gx = Math.floor(x0/c); gx <= Math.floor(x1/c); gx++)
+      for (let gy = Math.floor(y0/c); gy <= Math.floor(y1/c); gy++){
+        const k = gx + ',' + gy; let a = this.grid.get(k); if (!a){ a = []; this.grid.set(k, a); } a.push(o);
+      }
+  }
+  addSeg(ax, ay, bx, by, half){ this._add({t:'s', ax, ay, bx, by, half}, Math.min(ax,bx)-half, Math.min(ay,by)-half, Math.max(ax,bx)+half, Math.max(ay,by)+half); }
+  addCircle(x, y, r){ this._add({t:'c', x, y, r}, x-r, y-r, x+r, y+r); }
+  addRect(x0, y0, x1, y1){ this._add({t:'r', x0, y0, x1, y1}, x0, y0, x1, y1); }
+  /* how many obstacles a rectangle touches */
+  hits(x0, y0, x1, y1){
+    const c = this.cell, st = ++this.stamp; let n = 0;
+    for (let gx = Math.floor(x0/c); gx <= Math.floor(x1/c); gx++)
+      for (let gy = Math.floor(y0/c); gy <= Math.floor(y1/c); gy++){
+        const a = this.grid.get(gx + ',' + gy); if (!a) continue;
+        for (const o of a){
+          if (o._st === st) continue; o._st = st;
+          if (o.t === 'r'){ if (o.x0 < x1 && o.x1 > x0 && o.y0 < y1 && o.y1 > y0) n++; }
+          else if (o.t === 'c'){ const cx = clamp(o.x, x0, x1), cy = clamp(o.y, y0, y1); if (Math.hypot(o.x-cx, o.y-cy) < o.r) n++; }
+          else if (segHitsRect(o.ax, o.ay, o.bx, o.by, x0 - o.half, y0 - o.half, x1 + o.half, y1 + o.half)) n++;
+        }
+      }
+    return n;
+  }
+}
+/* Liang-Barsky: does segment a-b pass through the rectangle? */
+function segHitsRect(ax, ay, bx, by, x0, y0, x1, y1){
+  let t0 = 0, t1 = 1; const dx = bx - ax, dy = by - ay;
+  const p = [-dx, dx, -dy, dy], q = [ax - x0, x1 - ax, ay - y0, y1 - ay];
+  for (let i=0; i<4; i++){
+    if (p[i] === 0){ if (q[i] < 0) return false; }
+    else { const r = q[i]/p[i]; if (p[i] < 0){ if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } }
+  }
+  return true;
+}
+/* a candidate spot in direction `a`, `d` pixels from the anchor; the text grows away from the anchor */
+function dirCand(a, d){
+  const c = Math.cos(a), s = Math.sin(a);
+  return { dx: c*d, dy: s*d, h: c > 0.35 ? 'left' : c < -0.35 ? 'right' : 'center', v: s > 0.35 ? 'top' : s < -0.35 ? 'bottom' : 'middle' };
+}
+function drawLabel(lp, text, font, color, ax, ay, cands){
+  ctx.font = font;
+  const w = ctx.measureText(text).width, h = font === mvFont ? 18 : 13, pad = 2;
+  const rectFor = c => {
+    const h0 = c.h || 'center', v0 = c.v || 'middle';
+    const x = ax + c.dx, y = ay + c.dy;
+    const x0 = h0 === 'left' ? x : h0 === 'right' ? x - w : x - w/2;
+    const y0 = v0 === 'top' ? y : v0 === 'bottom' ? y - h : y - h/2;
+    return [x0 - pad, y0 - pad, x0 + w + pad, y0 + h + pad, x0, y0];
+  };
+  let best = null;
+  for (const c of cands){
+    const r = rectFor(c), n = c.fixed ? 0 : lp.hits(r[0], r[1], r[2], r[3]);
+    if (!best || n < best.n){ best = {n, r}; if (n === 0) break; }
+  }
+  const [x0, y0, x1, y1, tx, ty] = best.r;
+  lp.addRect(x0, y0, x1, y1);
+  if (x1 < 0 || y1 < 0 || x0 > W || y0 > H) return;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(4,5,10,0.92)';
+  ctx.strokeText(text, tx, ty + 1);
+  ctx.fillStyle = color; ctx.fillText(text, tx, ty + 1);
+}
+function niceStep(x){
+  const p = Math.pow(10, Math.floor(Math.log10(Math.max(1e-6,x)))), n = x/p;
+  return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p;
+}
+
+function drawBubbles(){
+  const S = doc.settings, z = cam.z;
+  setWorld();
+  ctx.lineCap = 'round';
+  // multiverse enclosures
+  for (const g of L.groups){
+    if (!g.mv) continue;
+    const col = hexToRgb(g.mv.color), sel = isSel('m', g.mv.id), hov = hover && hover.type==='m' && hover.id===g.mv.id;
+    ctx.fillStyle = rgba(col, sel ? 0.08 : 0.04);
+    ctx.beginPath(); ctx.arc(g.origin.x, g.origin.y, g.encR, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = rgba(col, sel ? 0.95 : hov ? 0.7 : 0.45); ctx.lineWidth = (sel ? 2.5 : 1.4)/z;
+    ctx.stroke();
+  }
+  const infos = [...L.uni.values()];
+  // lineage links (who branched from whom)
+  if (S.links){
+    for (const info of infos){
+      if (!info.parent) continue;
+      const a = info.parent.bubble, b = info.bubble;
+      ctx.strokeStyle = rgba(hexToRgb(info.u.color), 0.25);
+      ctx.lineWidth = Math.max(info.r*1.1, 2/z);
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    }
+  }
+  // bubbles
+  for (const info of infos){
+    const b = info.bubble, r = info.r, col = hexToRgb(info.u.color);
+    ctx.fillStyle = rgba(col, 0.13); ctx.beginPath(); ctx.arc(b.x, b.y, r*1.55, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#070810'; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = info.u.color; ctx.lineWidth = Math.max(r*0.22, 1.2/z); ctx.stroke();
+    ctx.fillStyle = info.u.color; ctx.beginPath(); ctx.arc(b.x, b.y, r*0.22, 0, Math.PI*2); ctx.fill();
+    const sel = isSel('u', info.u.id), hov = hover && hover.type==='u' && hover.id===info.u.id;
+    if (sel || hov){
+      ctx.strokeStyle = sel ? '#fff' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5/z;
+      ctx.setLineDash([4/z,3/z]); ctx.beginPath(); ctx.arc(b.x, b.y, r + 6/z + 2, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  setScreen();
+  const lp = new LabelPlacer();
+  for (const info of infos){
+    const [bx,by] = toScreen(info.bubble.x, info.bubble.y);
+    lp.addCircle(bx, by, info.r*1.55*z + 1);
+    if (S.links && info.parent){
+      const [ax,ay] = toScreen(info.parent.bubble.x, info.parent.bubble.y);
+      lp.addSeg(ax, ay, bx, by, Math.max(info.r*1.1*z, 2)/2);
+    }
+  }
+  for (const g of L.groups){
+    if (!g.mv) continue;
+    const [sx,sy] = toScreen(g.origin.x, g.origin.y - g.encR);
+    drawLabel(lp, g.mv.name, mvFont, rgba(mix(hexToRgb(g.mv.color),[255,255,255],.3), .97), sx, sy - 6, [{dx:0, dy:0, h:'center', v:'bottom', fixed:true}]);
+  }
+  if (S.labels){
+    for (const info of infos){
+      const [sx,sy] = toScreen(info.bubble.x, info.bubble.y);
+      const r = info.r*1.55*z + 3;
+      const cands = [];
+      for (const d of [r, r + 12, r + 26])
+        for (const a of [Math.PI/2, -Math.PI/2, 0, Math.PI, Math.PI/4, 3*Math.PI/4, -Math.PI/4, -3*Math.PI/4]) cands.push(dirCand(a, d));
+      drawLabel(lp, labelOf(info.u), uniFont, rgba(mix(hexToRgb(info.u.color),[255,255,255],.35), 1), sx, sy, cands);
+    }
+  }
+}
+
+function drawGhost(){
+  if (!ghost) return;
+  setWorld();
+  const z = cam.z;
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 4/z, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1/z;
+  ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 9/z, 0, Math.PI*2); ctx.stroke();
+}
+
+/* ======================= hit testing ======================= */
+function hitTest(p){
+  const z = cam.z;
+  if (view === 'root'){
+    for (const g of L.groups){
+      if (Math.hypot(p.x-g.origin.x, p.y-g.origin.y) < 14/z + 6)
+        return g.mv ? {type:'m', id:g.mv.id, part:'origin'} : {type:'u', id:g.roots[0].id, part:'origin'};
+    }
+    let best = null;
+    for (const info of L.uni.values()){
+      const tw = info.tip.w;
+      const d = Math.hypot(p.x-info.tip.x, p.y-info.tip.y);
+      if (d < Math.max(tw, 9/z) && (!best || d < best.d)) best = {type:'u', id:info.u.id, part:'tip', d};
+    }
+    if (best) return best;
+    for (const info of L.uni.values()){
+      const sm = info.samples, th = info.maxW/2 + 6/z;
+      for (let i=0; i<sm.length-1; i++){
+        const [d,k] = distSeg(p.x, p.y, sm[i].x, sm[i].y, sm[i+1].x, sm[i+1].y);
+        if (d < th && (!best || d < best.d)) best = {type:'u', id:info.u.id, part:'path', d, t:sm[i].t + (sm[i+1].t-sm[i].t)*k, x:0, y:0};
+      }
+    }
+    if (best){ const s = sampleAt(L.uni.get(best.id), best.t); best.x = s.x; best.y = s.y; }
+    return best;
+  } else {
+    let best = null;
+    for (const info of L.uni.values()){
+      const d = Math.hypot(p.x-info.bubble.x, p.y-info.bubble.y), r = info.r;
+      if (d < Math.max(r+2, 8/z) && (!best || d < best.d)) best = {type:'u', id:info.u.id, part:'bubble', d};
+    }
+    if (best) return best;
+    let enc = null;
+    for (const g of L.groups){
+      if (!g.mv) continue;
+      const d = Math.hypot(p.x-g.origin.x, p.y-g.origin.y);
+      if (d < g.encR && (!enc || g.encR < enc.r)) enc = {type:'m', id:g.mv.id, part:'enclosure', r:g.encR};
+    }
+    return enc;
+  }
+}
+
+/* ======================= tooltip ======================= */
+function showTip(e, html){
+  const t = $('#tip');
+  if (!html){ t.style.display = 'none'; return; }
+  const r = $('#stage').getBoundingClientRect();
+  t.innerHTML = html; t.style.display = 'block';
+  let x = e.clientX - r.left + 14, y = e.clientY - r.top + 14;
+  if (x + t.offsetWidth > r.width - 4) x = e.clientX - r.left - t.offsetWidth - 10;
+  if (y + t.offsetHeight > r.height - 4) y = e.clientY - r.top - t.offsetHeight - 10;
+  t.style.left = x + 'px'; t.style.top = y + 'px';
+}
+function universeTip(u, t){
+  const unit = esc(doc.settings.unit), m = u.multiverseId ? M(u.multiverseId) : null, p = u.parentId ? U(u.parentId) : null;
+  const li = L && L.uni.get(u.id);
+  let h = `<b>${esc(labelOf(u))}</b><br>${m ? esc(m.name) : 'Standalone'}${li ? ' · ' + li.rank : ''}<br>`;
+  h += p ? `Split from ${esc(labelOf(p))} at ${fmt(u.branchTime)} ${unit}<br>` : `Begins at the origin<br>`;
+  h += `Present: ${fmt(u.endTime)} ${unit}`;
+  if (t != null) h += `<br><span style="color:var(--accent)">This point: ${fmt(t)} ${unit}</span>`;
+  return h;
+}
+
+/* ======================= canvas input ======================= */
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const before = toWorld(e);
+  cam.z = clamp(cam.z * Math.exp(-e.deltaY * 0.0015), 0.05, 8);
+  const after = toWorld(e);
+  cam.x += before.x - after.x; cam.y += before.y - after.y;
+  requestDraw();
+}, {passive:false});
+
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  const p = toWorld(e);
+  if (e.button === 1 || e.button === 2 || spaceDown){
+    drag = {kind:'pan', sx:e.clientX, sy:e.clientY, cx:cam.x, cy:cam.y, moved:false, clear:false}; return;
+  }
+  if (e.button !== 0) return;
+  if (tool === 'multiverse'){
+    const m = addMultiverse(p); commit(); select('m', m.id); setTool('select');
+    toast(`Placed ${m.name}. Use + Universe and click its centre to add universes to it.`); return;
+  }
+  if (tool === 'universe'){ placeUniverse(p); return; }
+
+  const hit = hitTest(p);
+  if (!hit){ drag = {kind:'pan', sx:e.clientX, sy:e.clientY, cx:cam.x, cy:cam.y, moved:false, clear:!e.shiftKey}; return; }
+  if (e.shiftKey) select(hit.type, hit.id, true);
+  else if (!isSel(hit.type, hit.id)) select(hit.type, hit.id);
+  const base = {sx:e.clientX, sy:e.clientY, moved:false, id:hit.id, p0:p};
+  if (hit.type === 'm'){
+    const m = M(hit.id); drag = Object.assign(base, {kind:'mv', ox:m.x, oy:m.y});
+  } else if (hit.part === 'origin'){
+    const u = U(hit.id); drag = Object.assign(base, {kind:'origin', ox:u.x, oy:u.y});
+  } else if (hit.part === 'tip'){
+    const u = U(hit.id), o = L.uni.get(u.id).g.origin;
+    drag = Object.assign(base, {kind:'tip', a0:Math.atan2(p.y-o.y, p.x-o.x), off0:u.angleOffset || 0});
+  } else if (hit.part === 'bubble'){
+    const u = U(hit.id), info = L.uni.get(u.id);
+    if (!u.parentId && !u.multiverseId) drag = Object.assign(base, {kind:'origin', ox:u.x, oy:u.y});
+    else drag = Object.assign(base, {kind:'bubble', ox:info.bubble.x - info.g.origin.x, oy:info.bubble.y - info.g.origin.y});
+  } else {
+    drag = Object.assign(base, {kind:'none'});
+  }
+});
+
+canvas.addEventListener('pointermove', e => {
+  const p = toWorld(e);
+  if (drag){
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (!drag.moved) return;
+    const wdx = p.x - drag.p0?.x, wdy = p.y - drag.p0?.y;
+    if (drag.kind === 'pan'){ cam.x = drag.cx - dx/cam.z; cam.y = drag.cy - dy/cam.z; }
+    else if (drag.kind === 'mv'){ const m = M(drag.id); m.x = Math.round(drag.ox + wdx); m.y = Math.round(drag.oy + wdy); }
+    else if (drag.kind === 'origin'){ const u = U(drag.id); u.x = Math.round(drag.ox + wdx); u.y = Math.round(drag.oy + wdy); }
+    else if (drag.kind === 'bubble'){ const u = U(drag.id); u.bx = Math.round(drag.ox + wdx); u.by = Math.round(drag.oy + wdy); }
+    else if (drag.kind === 'tip'){
+      const u = U(drag.id), info = L.uni.get(u.id), o = info.g.origin;
+      const t = Math.round(Math.hypot(p.x-o.x, p.y-o.y) / doc.settings.scale * 10) / 10;
+      u.endTime = Math.max(info.tb + 0.1, t);
+      // moving around the origin (side to side) turns the universe; hold Shift to keep its direction
+      if (!e.shiftKey){
+        let d = (Math.atan2(p.y-o.y, p.x-o.x) - drag.a0) * 180/Math.PI;
+        let a = Math.round(drag.off0 + d);
+        a = ((a + 180) % 360 + 360) % 360 - 180;
+        u.angleOffset = a;
+      }
+      if (isSel('u', u.id)){
+        document.querySelectorAll('#right [data-k="endTime"]').forEach(i => i.value = fmt(u.endTime));
+        document.querySelectorAll('#right [data-k="angleOffset"]').forEach(i => i.value = fmt(u.angleOffset));
+      }
+      showTip(e, `<b>${esc(labelOf(u))}</b><br>Present: ${fmt(u.endTime)} ${esc(doc.settings.unit)}<br>Direction nudge: ${fmt(u.angleOffset)}°<br><span style="color:var(--dim)">Hold Shift to keep the direction</span>`);
+    }
+    requestDraw();
+    return;
+  }
+  // hover feedback
+  const hit = hitTest(p);
+  const prev = hover ? hover.type + hover.id : '', now = hit ? hit.type + hit.id : '';
+  hover = hit;
+  ghost = null;
+  if (tool === 'universe'){
+    if (hit && hit.part === 'path'){
+      ghost = {x:hit.x, y:hit.y};
+      showTip(e, `Branch a new universe from <b>${esc(labelOf(U(hit.id)))}</b><br>at ${fmt(Math.round(hit.t*10)/10)} ${esc(doc.settings.unit)}`);
+    } else if (hit && hit.part === 'origin' && hit.type === 'm'){
+      showTip(e, `Add a new universe starting at the origin of <b>${esc(M(hit.id).name)}</b>`);
+    } else if (hit && hit.part === 'bubble'){
+      showTip(e, `Branch a new universe from <b>${esc(labelOf(U(hit.id)))}</b>`);
+    } else if (hit && hit.part === 'enclosure'){
+      showTip(e, `Add a new universe to <b>${esc(M(hit.id).name)}</b>`);
+    } else if (hit && hit.part === 'tip'){
+      showTip(e, `Branch a new universe from <b>${esc(labelOf(U(hit.id)))}</b>`);
+    } else showTip(e, 'Place a standalone universe here');
+    requestDraw();
+  } else if (tool === 'multiverse'){
+    showTip(e, 'Place a new multiverse here');
+  } else {
+    if (hit && hit.type === 'u') showTip(e, universeTip(U(hit.id), hit.part === 'path' ? hit.t : null));
+    else if (hit && hit.type === 'm'){ const m = M(hit.id), g = L.gByKey.get(m.id); showTip(e, `<b>${esc(m.name)}</b><br>${g.members.length} universe${g.members.length===1?'':'s'}`); }
+    else showTip(e, null);
+  }
+  canvas.style.cursor = tool !== 'select' ? 'crosshair' : hit ? (hit.part === 'tip' || hit.part === 'origin' || hit.part === 'bubble' || hit.type === 'm' ? 'move' : 'pointer') : 'grab';
+  if (prev !== now) requestDraw();
+});
+
+canvas.addEventListener('pointerup', e => {
+  if (!drag) return;
+  if (drag.moved && view === 'bubble' && (drag.kind === 'bubble' || drag.kind === 'origin')) persistBubbles(drag.id);
+  const d = drag; drag = null;
+  if (d.kind === 'pan'){ if (!d.moved && d.clear) select(null); return; }
+  if (d.moved){ commit(); refreshTree(); refreshProps(); showTip(e, null); }
+});
+canvas.addEventListener('pointerleave', () => { if (!drag){ hover = null; ghost = null; showTip({}, null); requestDraw(); } });
+
+/* Writes the on-screen bubble positions (after spacing) back into the saved data for the
+   dragged bubble and any bubble it pushed out of the way. Called while the drag is still active. */
+function persistBubbles(id){
+  computeLayout();
+  const info = L.uni.get(id); if (!info) return;
+  const pool = info.g.mv ? info.g.members.map(i=>L.uni.get(i))
+                         : L.groups.filter(g=>!g.mv).flatMap(g=>g.members.map(i=>L.uni.get(i)));
+  const moved = pool.filter(i => i.u.id === id || Math.hypot(i.bubble.x - i.bubble0.x, i.bubble.y - i.bubble0.y) > 0.5);
+  const r2 = v => Math.round(v*100)/100;
+  // standalone roots sit at their own origin, so move the origin itself
+  for (const i of moved) if (!i.g.mv && !i.u.parentId){ i.u.x = r2(i.bubble.x); i.u.y = r2(i.bubble.y); }
+  for (const i of moved){
+    if (!i.g.mv && !i.u.parentId) continue;
+    const o = i.g.mv ? {x:i.g.mv.x, y:i.g.mv.y} : {x:i.g.roots[0].x, y:i.g.roots[0].y};
+    i.u.bx = r2(i.bubble.x - o.x); i.u.by = r2(i.bubble.y - o.y);
+  }
+  // children of a standalone root that moved keep their on-screen spot too
+  for (const i of pool){
+    if (i.g.mv || !i.u.parentId || moved.includes(i)) continue;
+    const root = i.g.roots[0];
+    if (moved.some(m => m.u.id === root.id)){ i.u.bx = r2(i.bubble.x - root.x); i.u.by = r2(i.bubble.y - root.y); }
+  }
+}
+function placeUniverse(p){
+  const hit = hitTest(p);
+  let u;
+  if (hit && hit.type === 'm') u = addRoot(M(hit.id), view === 'bubble' ? {bx:Math.round(p.x - M(hit.id).x), by:Math.round(p.y - M(hit.id).y)} : {});
+  else if (hit && hit.part === 'path') u = addBranch(U(hit.id), hit.t);
+  else if (hit && hit.part === 'origin') u = addBranch(U(hit.id), 0.5);
+  else if (hit && (hit.part === 'tip' || hit.part === 'bubble')){
+    const par = U(hit.id), info = L.uni.get(par.id);
+    const extra = {};
+    if (view === 'bubble' && (par.multiverseId || par.parentId)){
+      const o = info.g.origin, b = info.bubble; let vx = b.x - o.x, vy = b.y - o.y; const l = Math.hypot(vx,vy) || 1;
+      extra.bx = Math.round(vx + vx/l*45 + (Math.random()*30-15)); extra.by = Math.round(vy + vy/l*45 + (Math.random()*30-15));
+    }
+    u = addBranch(par, info.tb + (info.te - info.tb)*0.6, extra);
+  }
+  else u = addStandalone(p);
+  computeLayout();
+  if (view === 'bubble' && u.parentId && u.bx == null){
+    // keep existing bubbles where they are when someone has arranged them by hand
+    const sib = L.uni.get(u.id); if (sib && doc.universes.some(x=>x.multiverseId===u.multiverseId && x.bx!=null && x.multiverseId)){
+      u.bx = Math.round(sib.bubble.x - sib.g.origin.x); u.by = Math.round(sib.bubble.y - sib.g.origin.y);
+    }
+  }
+  commit(); select('u', u.id);
+}
+
+/* ======================= keyboard ======================= */
+window.addEventListener('keydown', e => {
+  const typing = e.target.matches('input,textarea,select');
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 's'){ e.preventDefault(); if (typing) e.target.blur(); saveFile(e.shiftKey); return; }
+  if (mod && e.key.toLowerCase() === 'o'){ e.preventDefault(); openFile(); return; }
+  if (typing) return;
+  if (mod && e.key.toLowerCase() === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && e.key.toLowerCase() === 'y'){ e.preventDefault(); redo(); return; }
+  if (mod && e.key.toLowerCase() === 'a'){ e.preventDefault(); selection = doc.universes.map(u=>({type:'u', id:u.id})); onSelectionChange(); return; }
+  if (mod) return;
+  if (e.key === ' '){ spaceDown = true; canvas.style.cursor = 'grab'; e.preventDefault(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace'){ if (selection.length){ e.preventDefault(); deleteSelection(e.shiftKey); } return; }
+  if (e.key === 'Escape'){ select(null); setTool('select'); return; }
+  const k = e.key.toLowerCase();
+  if (k === '1') setView('root');
+  else if (k === '2') setView('bubble');
+  else if (k === 'v') setTool('select');
+  else if (k === 'u') setTool('universe');
+  else if (k === 'm') setTool('multiverse');
+  else if (k === 'f') fit();
+  else if (k === 'g'){ const ids = selection.filter(s=>s.type==='u').map(s=>s.id); if (ids.length){ const m = groupIntoNew(ids); commit(); select('m', m.id); } }
+});
+window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
+
+/* ======================= selection & panels ======================= */
+function select(type, id, add){
+  if (!type){ selection = []; }
+  else if (!add){ selection = [{type, id}]; }
+  else {
+    const i = selection.findIndex(s=>s.type===type && s.id===id);
+    if (i >= 0) selection.splice(i,1); else selection.push({type, id});
+  }
+  onSelectionChange();
+}
+function onSelectionChange(){ refreshTree(); refreshProps(); requestDraw(); }
+function refreshAll(){ computeLayout(); refreshTree(); refreshProps(); updateButtons(); requestDraw(); }
+
+function setView(v){
+  view = v; $('#vRoot').classList.toggle('on', v==='root'); $('#vBubble').classList.toggle('on', v==='bubble');
+  hover = null; ghost = null; updateStatus(); requestDraw();
+}
+function setTool(t){
+  tool = t;
+  $('#tSelect').classList.toggle('on', t==='select'); $('#tUniverse').classList.toggle('on', t==='universe'); $('#tMulti').classList.toggle('on', t==='multiverse');
+  ghost = null; canvas.style.cursor = t === 'select' ? 'default' : 'crosshair'; updateStatus(); requestDraw();
+}
+function updateStatus(){
+  const msgs = {
+    'select': view === 'root'
+      ? 'Click to select. Drag a multiverse centre to move it. Drag the tip of a root out or in to change its present, and side to side to turn it (hold Shift to keep its direction). Shift-click to select several.'
+      : 'Click to select. Drag bubbles to arrange them, or drag inside a multiverse to move the whole thing. Shift-click to select several.',
+    'universe': view === 'root'
+      ? 'Click on a root to branch a new universe at that moment, click a multiverse centre for a new root, or click empty space for a standalone universe.'
+      : 'Click a bubble to branch from it, click inside a multiverse to add to it, or click empty space for a standalone universe.',
+    'multiverse': 'Click anywhere to place a new multiverse.'
+  };
+  $('#status').textContent = msgs[tool] + '  (Scroll to zoom, right-drag or Space-drag to pan.)';
+}
+
+/* ----- left tree ----- */
+function treeRows(u, depth, out){
+  out.push({u, depth});
+  for (const c of L.kids.get(u.id) || []) treeRows(c, depth+1, out);
+}
+function refreshTree(){
+  const el = $('#tree');
+  let h = `<div class="row omni ${selection.length ? '' : 'sel'}" data-act="omni"><span class="nm">◎ ${esc(doc.name)}</span><span class="cnt">${doc.universes.length}</span></div>`;
+  for (const g of L.groups.filter(g=>g.mv)){
+    const m = g.mv;
+    h += `<div class="row mv ${isSel('m',m.id)?'sel':''}" data-type="m" data-id="${esc(m.id)}" data-drop="mv:${esc(m.id)}">
+      <span class="dot" style="background:${m.color};color:${m.color}"></span><span class="nm">${esc(m.name)}</span><span class="cnt">${g.members.length}</span></div>`;
+    const rows = []; for (const r of g.roots) treeRows(r, 0, rows);
+    for (const {u, depth} of rows) h += uRow(u, depth + 1);
+  }
+  const loose = L.groups.filter(g=>!g.mv);
+  h += `<div class="row mv" data-drop="mv:" style="color:var(--dim)"><span class="ring" style="border-color:var(--dim)"></span><span class="nm">Standalone universes</span><span class="cnt">${loose.reduce((s,g)=>s+g.members.length,0)}</span></div>`;
+  for (const g of loose){ const rows = []; treeRows(g.roots[0], 0, rows); for (const {u, depth} of rows) h += uRow(u, depth + 1); }
+  el.innerHTML = h;
+}
+function uRow(u, depth){
+  return `<div class="row ${isSel('u',u.id)?'sel':''}" draggable="true" data-type="u" data-id="${esc(u.id)}" data-drop="u:${esc(u.id)}" style="padding-left:${10 + depth*14}px">
+    <span class="ring" style="border-color:${u.color}"></span><span class="nm">${esc(labelOf(u))}</span></div>`;
+}
+$('#tree').addEventListener('click', e => {
+  const row = e.target.closest('.row'); if (!row) return;
+  if (row.dataset.act === 'omni'){ select(null); return; }
+  if (row.dataset.type) select(row.dataset.type, row.dataset.id, e.shiftKey || e.ctrlKey || e.metaKey);
+});
+$('#tree').addEventListener('dblclick', e => {
+  const row = e.target.closest('.row'); if (row && row.dataset.type) focusOn(row.dataset.type, row.dataset.id);
+});
+let dragRowId = null;
+$('#tree').addEventListener('dragstart', e => {
+  const row = e.target.closest('.row[data-type="u"]'); if (!row) return;
+  dragRowId = row.dataset.id; e.dataTransfer.setData('text/plain', dragRowId); e.dataTransfer.effectAllowed = 'move';
+});
+$('#tree').addEventListener('dragover', e => {
+  const row = e.target.closest('[data-drop]'); if (!row || !dragRowId) return;
+  e.preventDefault();
+  document.querySelectorAll('#tree .drop').forEach(r=>r.classList.remove('drop')); row.classList.add('drop');
+});
+$('#tree').addEventListener('dragleave', e => { const row = e.target.closest('[data-drop]'); if (row) row.classList.remove('drop'); });
+$('#tree').addEventListener('dragend', () => { dragRowId = null; document.querySelectorAll('#tree .drop').forEach(r=>r.classList.remove('drop')); });
+$('#tree').addEventListener('drop', e => {
+  const row = e.target.closest('[data-drop]'); if (!row || !dragRowId) return;
+  e.preventDefault();
+  const u = U(dragRowId); dragRowId = null; if (!u) return;
+  const [kind, id] = row.dataset.drop.split(/:(.*)/s);
+  if (kind === 'mv'){ moveToMultiverse(u, id || null, true); }
+  else if (kind === 'u' && id !== u.id){ setParent(u, id); }
+  commit(); refreshAll();
+});
+
+/* ----- right properties panel ----- */
+function refreshProps(){
+  const el = $('#right');
+  if (selection.length === 0) return propsOmni(el);
+  if (selection.length > 1) return propsMulti(el);
+  const s = selection[0];
+  if (s.type === 'u'){ const u = U(s.id); if (u) return propsUniverse(el, u); }
+  if (s.type === 'm'){ const m = M(s.id); if (m) return propsMultiverse(el, m); }
+  selection = []; propsOmni(el);
+}
+function bindFields(el, obj, opts = {}){
+  el.querySelectorAll('[data-k]').forEach(inp => {
+    const k = inp.dataset.k;
+    const read = () => {
+      if (inp.type === 'checkbox') return inp.checked;
+      if (inp.type === 'number' || inp.type === 'range' || inp.dataset.num != null) { if (inp.value === '') return null; const v = Number(inp.value); return Number.isFinite(v) ? v : null; }
+      return inp.value;
+    };
+    inp.addEventListener('input', () => {
+      let v = read(); if (v === null) return;
+      if (opts.fix && opts.fix[k]) v = opts.fix[k](v);
+      obj[k] = v;
+      el.querySelectorAll('[data-k="' + k + '"]').forEach(o => { if (o !== inp) o.value = typeof v === 'number' ? fmt(v) : v; });
+      if (opts.onInput) opts.onInput(k, v, inp);
+      requestDraw(); if (k === 'name' || k === 'tag' || k === 'color') refreshTree();
+      updateButtons();
+    });
+    inp.addEventListener('change', () => {
+      if (inp.type === 'number' && typeof obj[k] === 'number') inp.value = fmt(obj[k]);
+      commit(); if (opts.onChange) opts.onChange(k);
+    });
+  });
+}
+/* A slider with a number box beside it; both edit the same value. */
+function sliderNum(label, k, value, min, max, step, opts = {}){
+  const dis = opts.disabled ? 'disabled' : '', idAttr = opts.id ? ` data-id="${opts.id}"` : '';
+  const key = opts.id ? '' : `data-k="${k}"`;
+  return `<label>${label}<div class="sn"${idAttr}>
+    <input ${key} type="range" min="${min}" max="${max}" step="${step}" value="${value}" ${dis}>
+    <input ${key} type="number" min="${min}" ${opts.noMax ? '' : `max="${max}"`} step="${step}" value="${fmt(value)}" ${dis}>
+  </div></label>`;
+}
+function propsOmni(el){
+  const S = doc.settings;
+  el.innerHTML = `<h3>Omniverse</h3>
+    <label>Name<input data-k="name" value="${esc(doc.name)}"></label>
+    <label>Notes<textarea data-k="notes">${esc(doc.notes)}</textarea></label>
+    <div class="stat"><b>${doc.multiverses.length}</b> multiverses · <b>${doc.universes.length}</b> universes</div>
+    <hr>
+    <div class="two">
+      <label>Time unit<input id="sUnit" value="${esc(S.unit)}"></label>
+      <label>Default present<input id="sPresent" type="number" step="0.1" min="0.1" value="${S.present}"></label>
+    </div>
+    ${sliderNum('Root length (zoom of time)', '', S.scale, 4, 80, 1, {id:'scale'})}
+    ${sliderNum('Line thickness', '', S.thickness, 0.2, 4, 0.1, {id:'thickness'})}
+    ${sliderNum('Bubble spacing (bubble view)', '', S.spacing, 0, 120, 1, {id:'spacing'})}
+    <label class="chk"><input id="sLabels" type="checkbox" ${S.labels?'checked':''}> Show names</label>
+    <label class="chk"><input id="sRings" type="checkbox" ${S.rings?'checked':''}> Time rings (root view)</label>
+    <label class="chk"><input id="sLinks" type="checkbox" ${S.links?'checked':''}> Branch links (bubble view)</label>
+    <label class="chk"><input id="sStars" type="checkbox" ${S.stars?'checked':''}> Starfield background</label>
+    <div class="btns"><button id="bResetBubbles" title="Put every bubble back in its automatic spot">Reset bubble layout</button>
+      <button id="bArrangeAll" title="Spread every root out evenly again and clear direction nudges">Auto-arrange all roots</button></div>
+    <hr>
+    <div class="help">
+      <b style="color:var(--text)">Root view</b> shows every universe as a root growing out of its multiverse's origin (the big bang). The further from the centre, the later in time. Where a root splits, a new universe was born, and the end of each root is that universe's present.<br><br>
+      <b style="color:var(--text)">Bubble view</b> looks at the same roots head-on, so each universe is a circle inside its multiverse.<br><br>
+      <kbd>1</kbd>/<kbd>2</kbd> switch view · <kbd>V</kbd> select · <kbd>U</kbd> place universe · <kbd>M</kbd> place multiverse · <kbd>F</kbd> fit · <kbd>G</kbd> group selected into a new multiverse · <kbd>Del</kbd> delete (<kbd>Shift</kbd>+<kbd>Del</kbd> also deletes branches) · <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>A</kbd> select all universes · scroll to zoom · right-drag or <kbd>Space</kbd>-drag to pan.<br><br>
+      Your work is also kept in this browser automatically, but use <b style="color:var(--text)">Save</b> to keep a real file.
+    </div>`;
+  bindFields(el, doc, {onInput:()=>updateButtons()});
+  const set = (id, k, f) => { const inp = el.querySelector('#'+id);
+    inp.addEventListener('input', () => { const v = f(inp); if (v === null) return; S[k] = v; requestDraw(); });
+    inp.addEventListener('change', () => commit()); };
+  set('sUnit','unit', i=>i.value);
+  set('sPresent','present', i=>{ const v = Number(i.value); return Number.isFinite(v) && v > 0 ? v : null; });
+  for (const k of ['scale','thickness','spacing']){
+    const box = el.querySelector(`.sn[data-id="${k}"]`), ins = box.querySelectorAll('input');
+    const [lo, hi] = [Number(ins[0].min), Number(ins[0].max)];
+    ins.forEach(inp => {
+      inp.addEventListener('input', () => {
+        const v = Number(inp.value); if (!Number.isFinite(v) || inp.value === '') return;
+        S[k] = clamp(v, lo, hi); ins.forEach(o => { if (o !== inp) o.value = fmt(S[k]); }); requestDraw();
+      });
+      inp.addEventListener('change', () => { inp.value = fmt(S[k]); commit(); });
+    });
+  }
+  for (const [id,k] of [['sLabels','labels'],['sRings','rings'],['sLinks','links'],['sStars','stars']]) set(id,k,i=>i.checked);
+  el.querySelector('#bResetBubbles').onclick = () => { doc.universes.forEach(u=>{u.bx=null; u.by=null;}); commit(); refreshAll(); toast('Bubble layout reset.'); };
+  el.querySelector('#bArrangeAll').onclick = () => { autoArrange(null); commit(); refreshAll(); toast('Roots spread out evenly. Press Ctrl+Z to undo.'); };
+}
+function propsUniverse(el, u){
+  const info = L.uni.get(u.id), unit = esc(doc.settings.unit);
+  const sub = new Set([u.id, ...descendants(u).map(d=>d.id)]);
+  const mvName = x => x.multiverseId ? (M(x.multiverseId)||{}).name : 'Standalone';
+  const parents = doc.universes.filter(x=>!sub.has(x.id))
+    .sort((a,b)=> (a.multiverseId===u.multiverseId ? 0 : 1) - (b.multiverseId===u.multiverseId ? 0 : 1) || String(mvName(a)).localeCompare(mvName(b)) || labelOf(a).localeCompare(labelOf(b)));
+  const parentOpts = `<option value="">Nothing (starts at the origin)</option>` +
+    parents.map(x=>`<option value="${esc(x.id)}" ${x.id===u.parentId?'selected':''}>${esc(labelOf(x))}${x.multiverseId!==u.multiverseId ? ' ['+esc(mvName(x))+']' : ''}</option>`).join('');
+  const mvOpts = `<option value="">None (standalone)</option>` +
+    doc.multiverses.map(m=>`<option value="${esc(m.id)}" ${m.id===u.multiverseId?'selected':''}>${esc(m.name)}</option>`).join('');
+  const kids = (L.kids.get(u.id)||[]).length;
+  const parentU = u.parentId ? U(u.parentId) : null;
+  const presentMax = Math.ceil(Math.max(doc.settings.present * 2, u.endTime * 1.5, 1));
+  el.innerHTML = `<h3>Universe</h3>
+    <div class="two">
+      <label>Tag / code<input data-k="tag" value="${esc(u.tag)}" placeholder="e.g. 1.2"></label>
+      <label>Colour<input data-k="color" type="color" value="${u.color}"></label>
+    </div>
+    <label>Name<input data-k="name" value="${esc(u.name)}"></label>
+    <label>Multiverse<select id="pMv">${mvOpts}</select></label>
+    <label>Branches off from<select id="pParent">${parentOpts}</select></label>
+    ${sliderNum(`Splits at (${unit})${u.parentId ? '' : ' · starts at the origin'}`, 'branchTime', u.branchTime, 0, parentU ? parentU.endTime : 1, 0.1, {disabled:!u.parentId})}
+    ${sliderNum(`Present (${unit})`, 'endTime', u.endTime, 0.1, presentMax, 0.1, {noMax:true})}
+    ${sliderNum('Direction nudge (degrees, full circle)', 'angleOffset', u.angleOffset, -180, 180, 1)}
+    ${sliderNum('Waviness', 'wave', u.wave || 0, 0, 25, 1)}
+    <label>Notes<textarea data-k="notes">${esc(u.notes)}</textarea></label>
+    <div class="stat">Importance: <b>${info.rank}</b> (worked out from how long it and its branches have lasted)<br>Age: <b>${fmt(info.te - info.tb)} ${unit}</b> since it split off<br>Branches: <b>${kids}</b> direct, <b>${sub.size-1}</b> total</div>
+    <div class="btns">
+      <button id="pBranch">+ Branch</button>
+      <button id="pFocus">Centre view</button>
+      ${u.bx!=null ? '<button id="pResetBubble">Reset bubble</button>' : ''}
+    </div>
+    <div class="btns">
+      <button id="pDel" class="danger">Delete</button>
+      ${kids ? '<button id="pDelAll" class="danger">Delete with branches</button>' : ''}
+    </div>`;
+  bindFields(el, u, {
+    fix: {
+      branchTime: v => { const p = U(u.parentId); return p ? clamp(v, 0, p.endTime) : 0; },
+      endTime: v => Math.max(v, (u.parentId ? u.branchTime : 0) + 0.05),
+      angleOffset: v => clamp(v, -180, 180), wave: v => clamp(v, 0, 40),
+      name: v => v
+    }
+  });
+  el.querySelector('#pMv').onchange = e => {
+    const cut = moveToMultiverse(u, e.target.value || null);
+    if (cut) toast(`${u.name} was split off from its parent, since a branch has to stay in its parent's multiverse.`);
+    commit(); refreshAll();
+  };
+  el.querySelector('#pParent').onchange = e => { setParent(u, e.target.value || null); commit(); refreshAll(); };
+  el.querySelector('#pBranch').onclick = () => { const c = addBranch(u, info.tb + (info.te-info.tb)*0.6); commit(); select('u', c.id); };
+  el.querySelector('#pFocus').onclick = () => focusOn('u', u.id);
+  const rb = el.querySelector('#pResetBubble'); if (rb) rb.onclick = () => { u.bx = null; u.by = null; commit(); refreshAll(); };
+  el.querySelector('#pDel').onclick = () => confirmDeleteUniverse(u, false);
+  const da = el.querySelector('#pDelAll'); if (da) da.onclick = () => confirmDeleteUniverse(u, true);
+}
+function propsMultiverse(el, m){
+  const g = L.gByKey.get(m.id);
+  el.innerHTML = `<h3>Multiverse</h3>
+    <label>Name<input data-k="name" value="${esc(m.name)}"></label>
+    <label>Colour<input data-k="color" type="color" value="${m.color}"></label>
+    ${sliderNum('Rotate roots (degrees)', 'rotation', ((m.rotation%360)+360)%360, 0, 360, 1)}
+    <label>Notes<textarea data-k="notes">${esc(m.notes)}</textarea></label>
+    <div class="stat"><b>${g.members.length}</b> universes, <b>${g.roots.length}</b> starting at the origin</div>
+    <div class="btns">
+      <button id="pAdd">+ Universe</button>
+      <button id="pFocus">Centre view</button>
+      <button id="pArrange" title="Spread this multiverse's roots out evenly again and clear their direction nudges">Auto-arrange roots</button>
+    </div>
+    <div class="btns">
+      <button id="pDel" class="danger" title="Remove the multiverse but keep its universes as standalone ones">Delete (keep universes)</button>
+      <button id="pDelAll" class="danger">Delete with universes</button>
+    </div>`;
+  bindFields(el, m);
+  el.querySelector('#pAdd').onclick = () => { const u = addRoot(m); commit(); select('u', u.id); };
+  el.querySelector('#pFocus').onclick = () => focusOn('m', m.id);
+  el.querySelector('#pArrange').onclick = () => { autoArrange(m.id); commit(); refreshAll(); toast('Roots spread out evenly. Press Ctrl+Z to undo.'); };
+  el.querySelector('#pDel').onclick = () => confirmDeleteMultiverse(m, false);
+  el.querySelector('#pDelAll').onclick = () => confirmDeleteMultiverse(m, true);
+}
+function propsMulti(el){
+  const us = selection.filter(s=>s.type==='u').map(s=>U(s.id)).filter(Boolean);
+  const ms = selection.filter(s=>s.type==='m').map(s=>M(s.id)).filter(Boolean);
+  el.innerHTML = `<h3>${selection.length} selected</h3>
+    <div class="stat"><b>${us.length}</b> universes · <b>${ms.length}</b> multiverses</div>
+    ${us.length ? `<div class="btns"><button id="pGroup">Group into new multiverse</button></div>
+    <label>Move universes to<select id="pMoveTo"><option value="-" selected disabled>Choose…</option><option value="">None (standalone)</option>
+      ${doc.multiverses.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>
+    <label>Set colour<input id="pColor" type="color" value="${us[0].color}"></label>
+    ${sliderNum('Set waviness', '', us[0].wave || 0, 0, 25, 1, {id:'mwave'})}
+` : ''}
+    <div class="btns"><button id="pDel" class="danger">Delete selected</button></div>
+    <div class="help">Shift-click on the map or in the list to add or remove items. A universe that branched from one outside the new group gets split off and starts from the group's origin instead.</div>`;
+  const byDepth = () => us.slice().sort((a,b)=>L.uni.get(a.id).depth - L.uni.get(b.id).depth);
+  const g = el.querySelector('#pGroup');
+  if (g) g.onclick = () => { const m = groupIntoNew(us.map(u=>u.id)); commit(); select('m', m.id); };
+  const mt = el.querySelector('#pMoveTo');
+  if (mt) mt.onchange = () => { for (const u of byDepth()){ moveToMultiverse(u, mt.value || null); computeLayout(); } commit(); refreshAll(); };
+  const pc = el.querySelector('#pColor');
+  if (pc){ pc.oninput = () => { us.forEach(u=>u.color = pc.value); requestDraw(); refreshTree(); }; pc.onchange = () => commit(); }
+  const mw = el.querySelector('.sn[data-id="mwave"]');
+  if (mw){ const ins = mw.querySelectorAll('input'); ins.forEach(inp => {
+    inp.addEventListener('input', () => { const v = Number(inp.value); if (!Number.isFinite(v) || inp.value === '') return;
+      const w = clamp(v, 0, 40); us.forEach(u => u.wave = w); ins.forEach(o => { if (o !== inp) o.value = fmt(w); }); requestDraw(); });
+    inp.addEventListener('change', () => commit()); }); }
+  el.querySelector('#pDel').onclick = () => deleteSelection(false);
+}
+
+/* ======================= files ======================= */
+function serialize(){
+  return Object.assign({format:FORMAT, version:FORMAT_VERSION, savedAt:new Date().toISOString()}, doc, {format:FORMAT, version:FORMAT_VERSION});
+}
+function fileBase(){ return (doc.name || 'omniverse').replace(/[\\/:*?"<>|]+/g,'').trim() || 'omniverse'; }
+function download(name, data, type){
+  const blob = data instanceof Blob ? data : new Blob([data], {type});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+}
+async function saveFile(saveAs){
+  commit();
+  if (cloud.on){
+    if (!saveAs && cloud.editor){
+      if (!cloud.pending){ toast('Everything is already saved to the shared map.'); return; }
+      await pushNow(); if (!cloud.pending) toast('Saved to the shared map.'); return;
+    }
+    download(fileBase() + '.omniverse.json', JSON.stringify(serialize(), null, 2), 'application/json');
+    toast('Downloaded ' + fileBase() + '.omniverse.json'); return;
+  }
+  const data = JSON.stringify(serialize(), null, 2);
+  if (window.showSaveFilePicker){
+    try {
+      if (!fileHandle || saveAs){
+        fileHandle = await window.showSaveFilePicker({ suggestedName: fileBase() + '.omniverse.json',
+          types:[{description:'Omniverse map', accept:{'application/json':['.json']}}] });
+      }
+      const w = await fileHandle.createWritable(); await w.write(data); await w.close();
+      dirty = false; updateButtons(); toast('Saved to ' + fileHandle.name); return;
+    } catch (err){
+      if (err && err.name === 'AbortError') return;
+      console.warn('Direct save failed, falling back to download', err); fileHandle = null;
+    }
+  }
+  download(fileBase() + '.omniverse.json', data, 'application/json');
+  dirty = false; updateButtons(); toast('Downloaded ' + fileBase() + '.omniverse.json');
+}
+async function openFile(){
+  if (cloud.on && cloud.editor){
+    if (!await ask('Replace the shared map?', 'The file you open becomes the shared map that everyone sees. The current version stays in <b>History</b>, so you can restore it.', 'Choose file')) return;
+  } else if (dirty && !await ask('Open another file?', 'You have unsaved changes. If you open another file now, those changes are lost unless you save first.', 'Open anyway')) return;
+  if (window.showOpenFilePicker){
+    try {
+      const [h] = await window.showOpenFilePicker({ types:[{description:'Omniverse map', accept:{'application/json':['.json']}}] });
+      const f = await h.getFile(); loadText(await f.text(), h); return;
+    } catch (err){
+      if (err && err.name === 'AbortError') return;
+      console.warn('File picker failed, using the basic one', err);
+    }
+  }
+  $('#fileInput').value = ''; $('#fileInput').click();
+}
+$('#fileInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  loadText(await f.text(), null);
+});
+function loadText(txt, handle){
+  let d;
+  try { d = normalize(JSON.parse(txt)); }
+  catch (err){ alert('That file could not be opened as an omniverse map.\n\n' + err.message); return; }
+  doc = d; fileHandle = handle || null; dirty = false; selection = [];
+  computeLayout(); resetHistory(); autosave(lastSnap); refreshAll(); fit();
+  toast('Opened ' + doc.name);
+}
+async function newFile(){
+  if (cloud.on && cloud.editor){
+    if (!await ask('Clear the shared map?', 'This starts a new, empty omniverse as the shared map that everyone sees. The current version stays in <b>History</b>, so you can restore it.', 'Start new')) return;
+  } else if (dirty && !await ask('Start a new omniverse?', 'You have unsaved changes. If you start a new omniverse now, those changes are lost unless you save first.', 'Start new')) return;
+  doc = newDoc(); fileHandle = null; dirty = false; selection = [];
+  computeLayout(); resetHistory(); autosave(lastSnap); refreshAll(); cam = {x:0, y:0, z:1}; requestDraw();
+  toast('New omniverse. Pick + Multiverse to place your first one.');
+}
+function exportPng(){
+  draw();
+  canvas.toBlob(b => { if (b) download(fileBase() + (view === 'root' ? '-roots' : '-bubbles') + '.png', b); }, 'image/png');
+}
+
+/* ======================= shared map (username + catchphrase) =======================
+   When api.php sits next to this page (as on evolutionary.wiki/omniverse/), the editor works
+   on one shared map: log in with a username and the catchphrase to save. Opened anywhere
+   else (a file on your computer), it works on its own with files and this browser. */
+const API = 'api.php';
+const DRAFT_KEY = 'omniverse-shared-draft-v1';
+const cloud = {
+  on: false, user: null, editor: false, publicView: false,
+  loaded: false,        // the shared map has been fetched at least once
+  locked: false,        // viewing needs a login and nobody is logged in
+  version: 0,           // version of the shared map that the current edits started from
+  updatedBy: '', updatedAt: null,
+  pending: false,       // edits not yet saved to the shared map
+  saving: false, again: false, timer: 0, retry: 0,
+  state: 'loading', busy: false, leaving: false, viewerWarned: false, newer: false
+};
+const PUSH_DELAY = 1200, POLL_MS = 15000;
+
+/* One call to api.php. Resolves {data} or {error:{code, message, status}}. */
+async function api(action, body, query){
+  const opts = { method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store', headers: {} };
+  if (body){ opts.headers['Content-Type'] = 'application/json'; opts.headers['X-Omniverse'] = '1'; opts.body = JSON.stringify(body); }
+  try {
+    const r = await fetch(API + '?a=' + action + (query || ''), opts);
+    let j = null; try { j = await r.json(); } catch(e){}
+    if (!r.ok || !j) return { error: { code: (j && j.error) || 'http_' + r.status, message: (j && j.message) || 'The server answered ' + r.status + '.', status: r.status } };
+    return { data: j };
+  } catch (err){ return { error: { code: 'network', message: 'Could not reach the server.', status: 0 } }; }
+}
+
+function ago(t){
+  if (!t) return '';
+  const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.round(s/60) + ' min ago';
+  if (s < 86400) return Math.round(s/3600) + ' h ago';
+  return new Date(t).toLocaleDateString();
+}
+function busyUI(){ return !!drag || !$('#modal').hidden || (document.activeElement && document.activeElement.matches('input,textarea,select')); }
+
+function renderCloud(){
+  const box = $('#cloud'); if (!box) return;
+  if (!cloud.on){ box.hidden = true; return; }
+  box.hidden = false;
+  const st = cloud.state;
+  const label = {
+    loading:'Loading shared map…', saved:'Saved', saving:'Saving…', unsaved:'Unsaved changes',
+    offline:'Offline, retrying…', view:'View only', viewEdited:'View only, not saved', newer:'Newer version available',
+    empty:'Shared map is empty', locked:'Log in to see the map'
+  }[st] || st;
+  const tip = cloud.updatedAt ? 'Last saved by ' + (cloud.updatedBy || 'someone') + ', ' + ago(cloud.updatedAt) + ' (version ' + cloud.version + ')' : '';
+  const pill = `<button id="cPill" class="cpill ${st}" title="${esc(tip + (st==='newer' || st==='viewEdited' ? '\nClick to load the latest shared map.' : st==='offline' ? '\nClick to try again now.' : ''))}">${esc(label)}</button>`;
+  const acct = !cloud.user
+    ? `<button id="cLogin" class="login" title="Log in with your username and the catchphrase to edit the shared map">Log in</button>`
+    : `<button id="cHistory" title="See and restore earlier versions of the shared map">History</button>` +
+      `<span class="who" title="Logged in. Your changes save to the shared map.">${esc(cloud.user)}</span>` +
+      `<button id="cLogout" title="Log out">Log out</button>`;
+  box.innerHTML = pill + acct;
+  $('#cPill').onclick = () => {
+    if (cloud.state === 'newer' || cloud.state === 'viewEdited') reloadShared();
+    else if (cloud.state === 'locked') logIn();
+    else if (cloud.state === 'offline'){ cloud.loaded ? (cloud.pending && cloud.editor ? pushNow() : poll()) : cloudLoad(true); }
+  };
+  if ($('#cLogin')) $('#cLogin').onclick = logIn;
+  if ($('#cLogout')) $('#cLogout').onclick = logOut;
+  if ($('#cHistory')) $('#cHistory').onclick = showHistory;
+  // Buttons whose meaning changes with the shared map
+  $('#bSave').title = cloud.editor ? 'Save to the shared map now (Ctrl+S). Changes also save on their own.' : 'Download this map as a file (Ctrl+S)';
+  $('#bSaveAs').textContent = 'Download';
+  $('#bSaveAs').title = 'Download a copy of this map as a file (Ctrl+Shift+S)';
+  $('#bNew').title = cloud.editor ? 'Clear the shared map and start a new, empty omniverse' : 'Start a new, empty omniverse (on this screen only)';
+  $('#bOpen').title = cloud.editor ? 'Open a map file and make it the shared map (Ctrl+O)' : 'Open a saved omniverse file (on this screen only) (Ctrl+O)';
+}
+function setState(){
+  if (cloud.locked) cloud.state = 'locked';
+  else if (!cloud.loaded) { if (cloud.state !== 'offline') cloud.state = 'loading'; }
+  else if (cloud.editor){
+    cloud.state = cloud.retry ? 'offline' : cloud.saving ? 'saving' : cloud.pending ? 'unsaved' : (cloud.version ? 'saved' : 'empty');
+  } else {
+    cloud.state = cloud.newer ? 'newer' : cloud.pending ? 'viewEdited' : (cloud.version ? 'view' : 'empty');
+  }
+  renderCloud();
+}
+
+function saveDraft(){
+  if (!cloud.editor) return;
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({user:cloud.user, base:cloud.version, data:lastSnap, at:Date.now()})); } catch(e){}
+}
+function clearDraft(){ try { localStorage.removeItem(DRAFT_KEY); } catch(e){} }
+function readDraft(){
+  try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && typeof d.data === 'string' ? d : null; }
+  catch(e){ return null; }
+}
+function blankScreen(){
+  doc = newDoc(); dirty = false; selection = [];
+  computeLayout(); resetHistory(); refreshAll(); cam = {x:0, y:0, z:1}; requestDraw();
+}
+
+/* Puts a map from the server on screen, keeping the camera where it is. */
+function applyRemote(row, first){
+  const keepSel = selection;
+  doc = normalize(row.data);
+  cloud.version = row.version; cloud.updatedBy = row.updated_by || ''; cloud.updatedAt = row.updated_at;
+  cloud.pending = false; cloud.newer = false; dirty = false; fileHandle = null;
+  computeLayout(); resetHistory();
+  selection = keepSel.filter(s => s.type==='u' ? U(s.id) : M(s.id));
+  refreshAll();
+  if (first) fit();
+  setState();
+}
+
+async function cloudLoad(first){
+  if (!cloud.locked){ cloud.state = 'loading'; renderCloud(); }
+  const { data, error } = await api('map');
+  if (error){
+    if (error.code === 'login_required'){
+      cloud.locked = true; cloud.loaded = false; blankScreen(); setState();
+      if (first) logIn();
+      return;
+    }
+    console.warn('Could not load the shared map', error);
+    cloud.state = 'offline'; renderCloud();
+    if (first) toast('Could not reach the shared map. Retrying…');
+    setTimeout(() => { if (!cloud.loaded && !cloud.locked) cloudLoad(first); }, 10000);
+    return;
+  }
+  cloud.locked = false; cloud.loaded = true;
+  if (data.data) applyRemote(data, first);
+  else {
+    cloud.version = 0; cloud.updatedBy = ''; cloud.updatedAt = null;
+    blankScreen();
+    if (first) toast(cloud.editor ? 'The shared map is empty. Press Open to upload a map file.' : 'The shared map is empty.');
+    setState();
+  }
+  if (cloud.editor) await offerDraft();
+}
+
+/* Called whenever the map changes on this screen. */
+function cloudChanged(){
+  if (!cloud.on || !cloud.loaded) return;
+  cloud.pending = true; dirty = true;
+  if (cloud.editor){
+    saveDraft();
+    clearTimeout(cloud.timer); cloud.timer = setTimeout(push, PUSH_DELAY);
+  } else if (!cloud.viewerWarned){
+    cloud.viewerWarned = true;
+    toast('View only. Log in to save changes to the shared map.');
+  }
+  setState();
+}
+
+function pushNow(){ clearTimeout(cloud.timer); return push(); }
+async function push(force){
+  if (!cloud.on || !cloud.editor) return;
+  if (cloud.saving){ cloud.again = true; return; }
+  if (!cloud.pending && !force) return;
+  cloud.saving = true; cloud.again = false; setState();
+  const snap = lastSnap;
+  const payload = Object.assign({format:FORMAT, version:FORMAT_VERSION, savedAt:new Date().toISOString()}, JSON.parse(snap), {format:FORMAT, version:FORMAT_VERSION});
+  const { data: r, error } = await api('save', { data: payload, base: force ? -1 : cloud.version });
+  cloud.saving = false;
+  if (error){
+    console.warn('Save failed', error);
+    if (error.code === 'login_required'){
+      cloud.retry = 0; cloud.user = null; cloud.editor = false; setState();
+      toast('You were logged out, so this was not saved. Log in again and it will be saved.');
+      return;
+    }
+    if (error.code === 'bad_map' || error.code === 'too_large'){ cloud.retry = 0; setState(); toast(error.message); return; }
+    cloud.retry = Math.min((cloud.retry || 0) + 1, 6); setState();
+    clearTimeout(cloud.timer); cloud.timer = setTimeout(push, 2000 * Math.pow(2, cloud.retry - 1));
+    return;
+  }
+  cloud.retry = 0;
+  if (!r.ok){ setState(); await conflict(); return; }
+  cloud.version = r.version; cloud.updatedAt = r.updated_at; cloud.updatedBy = r.updated_by; cloud.newer = false;
+  if (lastSnap === snap){ cloud.pending = false; dirty = false; clearDraft(); updateButtons(); }
+  else saveDraft();
+  if (cloud.again || cloud.pending){ clearTimeout(cloud.timer); cloud.timer = setTimeout(push, PUSH_DELAY); }
+  setState();
+}
+
+/* Someone else saved while this person was editing. */
+async function conflict(){
+  if (cloud.busy) return; cloud.busy = true;
+  try {
+    const { data } = await api('map');
+    if (!data || !data.data){ cloud.busy = false; return push(true); }
+    const keepMine = await ask('Someone else saved first',
+      `<b>${esc(data.updated_by || 'Another editor')}</b> saved the shared map ${esc(ago(data.updated_at))}, while you were making changes.<br><br>` +
+      `<b>Load theirs</b> shows their version. Yours is downloaded as a file first, so nothing is lost.<br>` +
+      `<b>Keep mine</b> saves your version over theirs. Theirs stays in History.`, 'Keep mine', 'Load theirs');
+    if (keepMine){ cloud.busy = false; await push(true); }
+    else {
+      download(fileBase() + '-my-unsaved-changes.omniverse.json', JSON.stringify(serialize(), null, 2), 'application/json');
+      clearDraft(); applyRemote(data, false); toast('Loaded ' + (data.updated_by || 'their') + "'s version. Yours was downloaded.");
+    }
+  } finally { cloud.busy = false; }
+}
+
+/* Changes left from a visit that ended before they were saved. */
+async function offerDraft(){
+  const d = readDraft(); if (!d || cloud.busy) return;
+  if (d.data === lastSnap){ clearDraft(); return; }
+  let parsed; try { parsed = normalize(JSON.parse(d.data)); } catch(e){ clearDraft(); return; }
+  cloud.busy = true;
+  try {
+    if (d.base === cloud.version){
+      undoStack.push(lastSnap); redoStack = []; doc = parsed; lastSnap = snapshot();
+      afterDocSwap(); toast('Restored the changes you had not saved last time, and saved them.');
+    } else {
+      const mine = await ask('Unsaved changes from last time',
+        `This browser still has changes you made ${esc(ago(d.at))} that never reached the shared map. Someone has saved the shared map since then.<br><br>` +
+        `<b>Use mine</b> puts your old changes over the current map (the current one stays in History).<br><b>Discard</b> downloads them as a file and keeps the current map.`, 'Use mine', 'Discard');
+      if (mine){ undoStack.push(lastSnap); redoStack = []; doc = parsed; lastSnap = snapshot(); afterDocSwap(); await pushNow(); }
+      else { download(fileBase() + '-old-unsaved-changes.omniverse.json', JSON.stringify(Object.assign({format:FORMAT, version:FORMAT_VERSION}, JSON.parse(d.data)), null, 2), 'application/json'); clearDraft(); }
+    }
+  } finally { cloud.busy = false; }
+}
+
+/* Checks now and then whether someone else saved a newer version. */
+async function poll(){
+  if (!cloud.on || document.hidden || !cloud.loaded || cloud.saving || cloud.busy) return;
+  const { data, error } = await api('meta');
+  if (error){
+    if (error.code === 'login_required'){ cloud.user = null; cloud.editor = false; await cloudLoad(false); return; }
+    if (!cloud.pending){ cloud.retry = 1; setState(); cloud.retry = 0; }
+    return;
+  }
+  if (cloud.state === 'offline' && !cloud.retry) setState();
+  const v = data.version || 0;
+  if (v <= cloud.version) return;
+  if (cloud.pending){
+    if (cloud.editor) pushNow();           // the save notices the clash and asks
+    else { cloud.newer = true; setState(); }
+    return;
+  }
+  if (busyUI()) return;                     // try again next time
+  const full = await api('map');
+  if (full.data && full.data.data && !cloud.pending && !busyUI()){
+    applyRemote(full.data, false);
+    toast((full.data.updated_by || 'Someone') + ' saved changes. Showing the latest.');
+  }
+}
+async function reloadShared(){
+  if (cloud.pending && !await ask('Load the latest shared map?', 'The changes you made on this screen will be replaced. Use Download first if you want to keep them.', 'Load latest')) return;
+  cloud.pending = false; await cloudLoad(false);
+}
+
+/* The log in box: username and catchphrase. */
+async function logIn(){
+  if (cloud.busy || !$('#modal').hidden) return;
+  cloud.busy = true;
+  let msg = '';
+  try {
+    for (;;){
+      const p = ask('Log in to Omniverse',
+        (msg ? `<div class="lerr">${esc(msg)}</div>` : '') +
+        `<label class="lf">Username<input id="lUser" autocomplete="username" maxlength="40" spellcheck="false"></label>` +
+        `<label class="lf">Catchphrase<input id="lPhrase" type="password" autocomplete="current-password"></label>`,
+        'Log in', cloud.locked ? 'Not now' : 'Cancel');
+      const last = (() => { try { return localStorage.getItem('omniverse-last-user') || ''; } catch(e){ return ''; } })();
+      $('#lUser').value = last; (last ? $('#lPhrase') : $('#lUser')).focus();
+      $('#mOk').classList.remove('danger');
+      const go = await p;
+      $('#mOk').classList.add('danger');
+      const name = $('#lUser').value.trim(), phrase = $('#lPhrase').value;
+      $('#lPhrase').value = '';
+      if (!go) return;
+      if (!name || !phrase){ msg = 'Type your username and the catchphrase.'; continue; }
+      const { data, error } = await api('login', { user: name, phrase });
+      if (error){ msg = error.message; continue; }
+      try { localStorage.setItem('omniverse-last-user', data.user); } catch(e){}
+      toast('Logged in as ' + data.user + '.');
+      cloud.busy = false;
+      await setUser(data.user);
+      return;
+    }
+  } finally { cloud.busy = false; }
+}
+async function logOut(){
+  if (cloud.pending && cloud.editor){ await pushNow(); }
+  if (cloud.pending && cloud.editor && !await ask('Log out with unsaved changes?', 'Your latest changes have not reached the shared map yet. If you log out now they are kept in this browser and offered back when you log in again.', 'Log out')) return;
+  await api('logout', {});
+  await setUser(null);
+}
+
+async function setUser(name){
+  const was = cloud.user;
+  cloud.user = name || null; cloud.editor = !!cloud.user;
+  if (cloud.editor) cloud.viewerWarned = false;
+  if (!cloud.user && !cloud.publicView){ cloud.locked = true; cloud.loaded = false; cloud.pending = false; blankScreen(); setState(); return; }
+  if (cloud.user && (cloud.locked || !cloud.loaded)){ cloud.locked = false; await cloudLoad(was === null); return; }
+  if (cloud.editor && cloud.loaded){
+    if (cloud.pending){ saveDraft(); pushNow(); }
+    else await offerDraft();
+  }
+  setState();
+}
+
+async function showHistory(){
+  const { data, error } = await api('history');
+  if (error){ toast('Could not load the history: ' + error.message); return; }
+  const rows = (data || []).map(h =>
+    `<div class="hrow"><span><b>Version ${h.version}</b> · ${esc(h.saved_by || 'someone')} · ${esc(new Date(h.saved_at).toLocaleString())}</span>` +
+    (h.version === cloud.version ? '<i>current</i>' : `<button data-v="${h.version}">Restore</button>`) + '</div>').join('');
+  const p = ask('History of the shared map', `<div class="hlist">${rows || 'No saved versions yet.'}</div>`, 'Close', null);
+  $('#mBody').querySelectorAll('button[data-v]').forEach(b => b.onclick = async () => {
+    $('#mCancel').click(); await p;
+    const v = b.dataset.v;
+    if (!await ask('Restore version ' + v + '?', 'This puts version ' + v + ' back as the shared map for everyone. The current version stays in History, and you can undo with Ctrl+Z.', 'Restore')) return;
+    const { data: h, error: e2 } = await api('version', null, '&v=' + encodeURIComponent(v));
+    if (e2 || !h){ toast('Could not load that version.'); return; }
+    let parsed; try { parsed = normalize(h.data); } catch(err){ toast('That version could not be opened: ' + err.message); return; }
+    undoStack.push(lastSnap); redoStack = []; doc = parsed; lastSnap = snapshot(); selection = [];
+    afterDocSwap(); toast('Restored version ' + v + '.');
+  });
+  await p;
+}
+
+async function cloudStart(){
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return false;
+  const { data, error } = await api('status');
+  if (error || !data || !('publicView' in data)) return false;    // no api.php here: plain local editor
+  cloud.on = true; cloud.publicView = !!data.publicView;
+  cloud.user = data.user || null; cloud.editor = !!cloud.user;
+  cloud.locked = !cloud.user && !cloud.publicView;
+  renderCloud();
+  if (cloud.locked){ blankScreen(); setState(); logIn(); }
+  else await cloudLoad(true);
+  setInterval(poll, POLL_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  window.addEventListener('online', () => { if (cloud.locked) return; if (!cloud.loaded) cloudLoad(true); else if (cloud.pending && cloud.editor) pushNow(); else poll(); });
+  return true;
+}
+
+/* ======================= wiring ======================= */
+$('#bNew').onclick = newFile;
+$('#bOpen').onclick = openFile;
+$('#bSave').onclick = () => saveFile(false);
+$('#bSaveAs').onclick = () => saveFile(true);
+$('#bPng').onclick = exportPng;
+$('#bUndo').onclick = undo;
+$('#bRedo').onclick = redo;
+$('#vRoot').onclick = () => setView('root');
+$('#vBubble').onclick = () => setView('bubble');
+$('#tSelect').onclick = () => setTool('select');
+$('#tUniverse').onclick = () => setTool('universe');
+$('#tMulti').onclick = () => setTool('multiverse');
+$('#bFit').onclick = fit;
+window.addEventListener('beforeunload', e => {
+  const unsaved = cloud.on ? (cloud.pending && cloud.editor && !cloud.leaving) : dirty;
+  if (cloud.on && cloud.pending && cloud.editor) saveDraft();
+  if (unsaved){ e.preventDefault(); e.returnValue = ''; }
+});
+new ResizeObserver(resize).observe($('#stage'));
+
+(function start(){
+  let restored = false;
+  try {
+    const s = localStorage.getItem(AUTOSAVE_KEY);
+    if (s){ doc = normalize(JSON.parse(s)); restored = true; }
+  } catch (e){ doc = null; }
+  if (!doc) doc = exampleDoc();
+  computeLayout(); resetHistory(); resize(); refreshAll(); setTool('select'); setView('root');
+  requestAnimationFrame(() => { resize(); fit(); });
+  cloudStart().then(on => { if (!on && restored) toast('Restored your last session from this browser.'); })
+    .catch(err => { console.error(err); toast('The shared map could not start: ' + err.message); });
+})();
+</script>
+</body>
+</html>
