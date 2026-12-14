@@ -5,9 +5,9 @@ return [
     // The catchphrase everyone types to log in. Capital letters and spaces at the ends don't matter.
     'catchphrase' => 'CHANGE ME',
 
-    // Usernames allowed to log in. Leave the list empty to allow any name (the name is
-    // only used to show who saved what).
-    'users' => ['Russell'],
+    // The names people pick from when logging in (shown in a dropdown). The name is used to
+    // show who saved what. Leave the list empty to let people type any name instead.
+    'users' => ['ItsChugg'],
 
     // true = anyone can look at the map without logging in (but not save).
     // false = the whole map is hidden until you log in.

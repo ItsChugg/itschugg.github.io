@@ -97,7 +97,7 @@ footer #zoom{margin-left:auto}
 #cloud .who{display:flex;align-items:center;gap:6px;color:var(--text);font-size:12px}
 #cloud button.login{background:#22305a;border-color:var(--accent);color:#fff}
 #modal .lf{display:block;margin:0 0 10px;color:var(--dim);font-size:12px}
-#modal .lf input{display:block;width:100%;margin-top:4px;background:#090b13;border:1px solid var(--line);border-radius:5px;padding:7px 8px}
+#modal .lf input,#modal .lf select{display:block;width:100%;margin-top:4px;background:#090b13;border:1px solid var(--line);border-radius:5px;padding:7px 8px}
 #modal .lerr{color:#ffb0b0;margin:0 0 10px}
 #modal #mOk:not(.danger){background:#22305a;border-color:var(--accent);color:#fff}
 #modal .hlist{max-height:55vh;overflow-y:auto;margin:0 -4px}
@@ -1743,7 +1743,7 @@ function exportPng(){
 const API = 'api.php';
 const DRAFT_KEY = 'omniverse-shared-draft-v1';
 const cloud = {
-  on: false, user: null, editor: false, publicView: false,
+  on: false, user: null, editor: false, publicView: false, users: [],
   loaded: false,        // the shared map has been fetched at least once
   locked: false,        // viewing needs a login and nobody is logged in
   version: 0,           // version of the shared map that the current edits started from
@@ -1994,18 +1994,21 @@ async function logIn(){
     for (;;){
       const p = ask('Log in to Omniverse',
         (msg ? `<div class="lerr">${esc(msg)}</div>` : '') +
-        `<label class="lf">Username<input id="lUser" autocomplete="username" maxlength="40" spellcheck="false"></label>` +
+        (cloud.users.length
+          ? `<label class="lf">Who are you?<select id="lUser"><option value="">Pick your name…</option>${cloud.users.map(u => `<option>${esc(u)}</option>`).join('')}</select></label>`
+          : `<label class="lf">Username<input id="lUser" autocomplete="username" maxlength="40" spellcheck="false"></label>`) +
         `<label class="lf">Catchphrase<input id="lPhrase" type="password" autocomplete="current-password"></label>`,
         'Log in', cloud.locked ? 'Not now' : 'Cancel');
       const last = (() => { try { return localStorage.getItem('omniverse-last-user') || ''; } catch(e){ return ''; } })();
-      $('#lUser').value = last; (last ? $('#lPhrase') : $('#lUser')).focus();
+      $('#lUser').value = last; if ($('#lUser').value !== last) $('#lUser').value = '';
+      ($('#lUser').value ? $('#lPhrase') : $('#lUser')).focus();
       $('#mOk').classList.remove('danger');
       const go = await p;
       $('#mOk').classList.add('danger');
       const name = $('#lUser').value.trim(), phrase = $('#lPhrase').value;
       $('#lPhrase').value = '';
       if (!go) return;
-      if (!name || !phrase){ msg = 'Type your username and the catchphrase.'; continue; }
+      if (!name || !phrase){ msg = cloud.users.length ? 'Pick your name and type the catchphrase.' : 'Type your username and the catchphrase.'; continue; }
       const { data, error } = await api('login', { user: name, phrase });
       if (error){ msg = error.message; continue; }
       try { localStorage.setItem('omniverse-last-user', data.user); } catch(e){}
@@ -2060,7 +2063,7 @@ async function cloudStart(){
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return false;
   const { data, error } = await api('status');
   if (error || !data || !('publicView' in data)) return false;    // no api.php here: plain local editor
-  cloud.on = true; cloud.publicView = !!data.publicView;
+  cloud.on = true; cloud.publicView = !!data.publicView; cloud.users = Array.isArray(data.users) ? data.users : [];
   cloud.user = data.user || null; cloud.editor = !!cloud.user;
   cloud.locked = !cloud.user && !cloud.publicView;
   renderCloud();

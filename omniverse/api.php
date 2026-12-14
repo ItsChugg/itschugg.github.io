@@ -4,7 +4,7 @@
  * Settings: /etc/omniverse/config.php on the server (copy config.example.php there).
  * Data is stored in the settings' data_dir.
  *
- *   GET  api.php?a=status          who is logged in, whether viewing needs a login
+ *   GET  api.php?a=status          who is logged in, whether viewing needs a login, names to pick from
  *   GET  api.php?a=meta            version of the shared map (cheap, for polling)
  *   GET  api.php?a=map             the shared map
  *   POST api.php?a=login           {user, phrase}
@@ -99,7 +99,8 @@ $canView = $user !== null || !empty($cfg['public_view']);
 switch ($action) {
 
 case 'status':
-    out(['user' => $user, 'publicView' => !empty($cfg['public_view'])]);
+    // The login box shows these names to pick from.
+    out(['user' => $user, 'publicView' => !empty($cfg['public_view']), 'users' => array_values(array_map('strval', $cfg['users'] ?? []))]);
 
 case 'login':
     if ($method !== 'POST') fail('Use POST.', 405);
