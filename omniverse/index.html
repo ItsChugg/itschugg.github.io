@@ -564,6 +564,10 @@ function computeLayout(){
     if (pInfo){
       tb = clamp(u.branchTime, 0, pInfo.te);
       const s = sampleAt(pInfo, tb); thS = s.th; oxS = s.ox; oyS = s.oy; colS = s.col;
+      // turn the short way round towards its direction (never more than half a circle), so it can't spiral
+      let d = (info.target - thS) % (Math.PI*2);
+      if (d > Math.PI) d -= Math.PI*2; else if (d < -Math.PI) d += Math.PI*2;
+      info.target = thS + d;
     }
     const te = Math.max(tb + 0.05, u.endTime);
     const span = (te - tb) * scale;
@@ -771,7 +775,7 @@ function cumOffsetOf(u){ let s = 0, c = u, n = 0; while (c && n++ < 100000){ s +
 function rotOfU(u){ let r = u, n = 0; while (r.parentId && n++ < 100000){ const p = U(r.parentId); if (!p) break; r = p; }
   const m = r.multiverseId ? M(r.multiverseId) : null; return m ? m.rotation : 0; }
 function effDir(u){ return u.dir + rotOfU(u) + cumOffsetOf(u); }
-function setEffDir(u, a){ u.dir = round2(a - rotOfU(u) - cumOffsetOf(u)); }
+function setEffDir(u, a){ u.dir = wrap180(a - rotOfU(u) - cumOffsetOf(u)); }
 /* The direction people see: 0 is straight up, positive turns clockwise, from -180 to 180. */
 const wrap180 = a => { a = ((a + 180) % 360 + 360) % 360 - 180; return round2(a === -180 ? 180 : a); };
 function compassOf(u){ return wrap180(effDir(u) + 90); }
@@ -779,7 +783,7 @@ function compassOf(u){ return wrap180(effDir(u) + 90); }
    `from` (used while dragging) holds the directions at the start, so the turn is measured from there. */
 function setCompass(u, c, from){
   const delta = c - (from ? from.get('@c') : compassOf(u));
-  for (const x of [u, ...descendants(u)]) x.dir = round2((from ? from.get(x.id) : x.dir) + delta);
+  for (const x of [u, ...descendants(u)]) x.dir = wrap180((from ? from.get(x.id) : x.dir) + delta);
 }
 /* Points a new or moved universe into the widest open gap. Its own branches turn with it, keeping their shape. */
 function aimIntoGap(u){
@@ -797,7 +801,7 @@ function aimIntoGap(u){
     if (!best || score > best.s) best = {a, s:score};
   }
   const delta = best.a - effDir(u);
-  for (const id of sub){ const x = U(id); x.dir = round2(x.dir + delta); }
+  for (const id of sub){ const x = U(id); x.dir = wrap180(x.dir + delta); }
   computeLayout();
 }
 /* Runs a change and then puts every listed universe back to the direction it pointed before. */
