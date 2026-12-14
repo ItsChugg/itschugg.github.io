@@ -155,7 +155,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
 #modal .hrow i{color:var(--dim)}
 
 /* ── Shared map status and account ── */
-#cloud{display:flex;align-items:center;gap:6px;flex:none}
+#cloud{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0}
 #cloud[hidden]{display:none}
 #cloud .cpill{font-size:11px;padding:5px 11px;cursor:default;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);background:rgba(0,10,30,.25)}
 #cloud .cpill:hover{transform:none}
@@ -164,7 +164,13 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
 #cloud .cpill.unsaved,#cloud .cpill.viewEdited,#cloud .cpill.newer{color:#ffd98f}
 #cloud .cpill.offline{color:var(--danger);cursor:pointer}
 #cloud .cpill.viewEdited,#cloud .cpill.newer,#cloud .cpill.locked{cursor:pointer}
-#cloud .who{color:#fff;font:600 12px var(--font);padding:0 2px}
+#cloud .online{display:flex;align-items:center;gap:8px;flex:none;white-space:nowrap;font-size:12px;padding:0 4px 0 2px}
+#cloud .olabel{color:var(--dim)}
+#cloud .oname{display:inline-flex;align-items:center;gap:5px;color:var(--text)}
+#cloud .oname::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dot);box-shadow:0 0 6px var(--dot)}
+#cloud .oname.me{color:#fff;font-weight:600}
+#cloud > button{flex:none}
+@media (max-width:1250px){ #docname{display:none} #docbox{max-width:calc(50% - 90px);padding-left:6px} }
 #cloud button.login{background:rgba(143,208,255,.30);box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 0 0 1px rgba(143,208,255,.6)}
 
 @media (prefers-reduced-motion: reduce){ button,#home-pill,input[type=checkbox],input[type=checkbox]::after{transition:none} }
@@ -181,10 +187,8 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
     <div id="docbox" class="glass-chip"><span id="docname"></span><div id="cloud" hidden></div></div>
   </header>
   <div id="toolbar" class="glass-chip">
-    <button id="bNew" title="Start a new, empty omniverse">New</button>
-    <button id="bOpen" title="Open a saved omniverse file (Ctrl+O)">Open</button>
-    <button id="bSave" title="Save (Ctrl+S)">Save</button>
-    <button id="bSaveAs" title="Save to a new file (Ctrl+Shift+S)">Save as</button>
+    <button id="bImport" title="Bring in a map from an .omniverse.json file (Ctrl+O)">Import</button>
+    <button id="bExport" title="Download this map as an .omniverse.json file (Ctrl+S)">Export</button>
     <button id="bPng" title="Export the current view as a PNG image">Export PNG</button>
     <div class="sep"></div>
     <button id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
@@ -192,7 +196,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
     <div class="sep"></div>
     <div class="seg">
       <button id="vRoot" class="on" title="Root view (1)">Root view</button>
-      <button id="vBubble" title="Bubble view (2)">Bubble view</button>
+      <button id="vBubble" title="Canopy view (2)">Canopy view</button>
     </div>
     <div class="sep"></div>
     <div class="seg">
@@ -289,8 +293,8 @@ function distSeg(px,py,ax,ay,bx,by){
 
 /* ======================= document model ======================= */
 function defaultSettings(){
-  return { unit:'billion years', present:13.8, scale:22, thickness:1, spacing:28,
-           labels:true, links:true, rings:true, stars:true };
+  return { present:13.8, scale:22, thickness:1, spacing:28,
+           labels:true, rings:true, stars:true };
 }
 function newDoc(){
   return { format:FORMAT, version:FORMAT_VERSION, name:'Untitled Omniverse', notes:'',
@@ -326,12 +330,11 @@ function normalize(raw){
   const s = Object.assign(defaultSettings(), raw.settings && typeof raw.settings === 'object' ? raw.settings : {});
   const ds = defaultSettings();
   d.settings = {
-    unit: typeof s.unit === 'string' ? s.unit : ds.unit,
     present: Math.max(0.1, num(s.present, ds.present)),
     scale: clamp(num(s.scale, ds.scale), 1, 400),
     thickness: clamp(num(s.thickness, ds.thickness), 0.2, 4),
     spacing: clamp(num(s.spacing, ds.spacing), 0, 120),
-    labels: !!s.labels, links: !!s.links, rings: !!s.rings, stars: !!s.stars
+    labels: !!s.labels, rings: !!s.rings, stars: !!s.stars
   };
   // files from version 1 had one global waviness setting; carry it over to each universe
   const oldWave = raw.settings && raw.settings.organic && !(num(raw.version,1) >= 2) ? clamp(num(raw.settings.wobble, 7), 0, 40) : 0;
@@ -390,7 +393,7 @@ function enforceInvariants(d){
 
 function exampleDoc(){
   const d = newDoc(); d.name = 'Example Omniverse';
-  d.notes = 'A small sample to show how things work. Use New to start from scratch.';
+  d.notes = 'A small sample to show how things work. Use Import to bring in your own map.';
   const prevDoc = doc; doc = d;
   const A = makeMultiverse({name:'Alpha Cluster', color:'#7aa7ff', x:-330, y:0, rotation:0}); d.multiverses.push(A);
   const B = makeMultiverse({name:'Beta Cluster', color:'#ff8a80', x:360, y:-30, rotation:40}); d.multiverses.push(B);
@@ -418,7 +421,7 @@ let view = 'root';            // 'root' | 'bubble'
 let tool = 'select';          // 'select' | 'universe' | 'multiverse'
 let selection = [];           // [{type:'u'|'m', id}]
 let cam = {x:0, y:0, z:1};
-let fileHandle = null, dirty = false;
+let dirty = false;           // shared map only: changes not yet saved
 let undoStack = [], redoStack = [], lastSnap = '';
 let hover = null, ghost = null, drag = null, spaceDown = false;
 let W = 0, H = 0, DPR = 1;
@@ -591,7 +594,7 @@ function computeLayout(){
   }
   for (const g of groups) for (const r of g.roots) build(r, null);
 
-  // bubble view positions ("head-on" view of each thread's present moment)
+  // canopy view positions ("head-on" view of each thread's present moment)
   for (const g of groups){
     for (const id of g.members){
       const info = uni.get(id), u = info.u;
@@ -665,23 +668,75 @@ function posOf(u){
 /* ======================= undo / save state ======================= */
 function snapshot(){ return JSON.stringify(doc); }
 function resetHistory(){ undoStack = []; redoStack = []; lastSnap = snapshot(); updateButtons(); }
+/* Each undo step remembers the map before (b) and after (a) one change. Undo puts back only what
+   that change touched, so edits other people made in the meantime on the shared map are kept. */
 function commit(){
   reconcileTimes(doc);
   const s = snapshot();
   if (s === lastSnap) return;
-  undoStack.push(lastSnap); if (undoStack.length > 300) undoStack.shift();
+  undoStack.push({b:lastSnap, a:s}); if (undoStack.length > 300) undoStack.shift();
   redoStack = []; lastSnap = s; dirty = true; autosave(s); updateButtons();
 }
 function undo(){
   commit();
-  if (!undoStack.length) return;
-  redoStack.push(lastSnap); lastSnap = undoStack.pop(); doc = JSON.parse(lastSnap);
-  afterDocSwap();
+  const e = undoStack.pop(); if (!e) return;
+  redoStack.push(e); stepBetween(e.a, e.b);
 }
 function redo(){
-  if (!redoStack.length) return;
-  undoStack.push(lastSnap); lastSnap = redoStack.pop(); doc = JSON.parse(lastSnap);
-  afterDocSwap();
+  const e = redoStack.pop(); if (!e) return;
+  undoStack.push(e); stepBetween(e.b, e.a);
+}
+function stepBetween(from, to){
+  applyDoc(mergeDoc(JSON.parse(from), JSON.parse(to), doc));
+  lastSnap = snapshot(); afterDocSwap();
+}
+/* Swaps in a whole new map as one step that can be undone. */
+function replaceDoc(next){ applyDoc(next); commit(); refreshAll(); }
+
+/* ======================= merging =======================
+   Used when two people edit the shared map at once, and for undo. For every universe and multiverse,
+   field by field: a field "ours" changed since "base" wins, anything else comes from "theirs".
+   Something deleted on either side stays deleted. */
+const canon = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(n => [n, x[n]])) : x);
+const same = (a, b) => a === b || canon(a) === canon(b);
+function mergeObj(base, ours, theirs){
+  const out = Object.assign({}, theirs);
+  for (const k of Object.keys(ours)) if (!base || !(k in base) || !same(ours[k], base[k])) out[k] = ours[k];
+  return out;
+}
+function mergeList(base, ours, theirs){
+  const B = new Map(base.map(x => [x.id, x])), O = new Map(ours.map(x => [x.id, x])), T = new Set(theirs.map(x => x.id));
+  const out = [];
+  for (const t of theirs){
+    const b = B.get(t.id), o = O.get(t.id);
+    if (b && !o) continue;                       // we deleted it
+    out.push(o ? mergeObj(b || t, o, t) : t);
+  }
+  let after = -1;                                // keep things we added next to where they were
+  for (const o of ours){
+    const at = out.findIndex(x => x.id === o.id);
+    if (at >= 0){ after = at; continue; }
+    if (B.has(o.id) || T.has(o.id)) continue;   // they deleted it
+    out.splice(++after, 0, o);
+  }
+  return out;
+}
+function mergeDoc(base, ours, theirs){
+  const d = mergeObj(base, ours, theirs);
+  d.settings = mergeObj(base.settings || {}, ours.settings || {}, theirs.settings || {});
+  d.multiverses = mergeList(base.multiverses || [], ours.multiverses || [], theirs.multiverses || []);
+  d.universes = mergeList(base.universes || [], ours.universes || [], theirs.universes || []);
+  return normalize(d);                           // also fixes links to things that were deleted
+}
+/* Puts a map on screen by updating the current objects in place, so an open panel keeps working. */
+function applyDoc(next){
+  const patch = (cur, nx) => { for (const k of Object.keys(cur)) if (!(k in nx)) delete cur[k]; return Object.assign(cur, nx); };
+  const byU = new Map(doc.universes.map(u => [u.id, u])), byM = new Map(doc.multiverses.map(m => [m.id, m]));
+  for (const k of Object.keys(next)) if (k !== 'settings' && k !== 'universes' && k !== 'multiverses') doc[k] = next[k];
+  patch(doc.settings, next.settings);
+  doc.multiverses = next.multiverses.map(m => byM.has(m.id) ? patch(byM.get(m.id), m) : m);
+  doc.universes = next.universes.map(u => byU.has(u.id) ? patch(byU.get(u.id), u) : u);
+  computeLayout();     // gives new universes their direction now, so it isn't left over as a separate change
 }
 function afterDocSwap(){
   dirty = true; autosave(lastSnap);
@@ -693,8 +748,9 @@ function autosave(s){ try { localStorage.setItem(AUTOSAVE_KEY, s); } catch(e) { 
 function updateButtons(){
   $('#bUndo').disabled = !undoStack.length && snapshot() === lastSnap;
   $('#bRedo').disabled = !redoStack.length;
-  $('#docname').textContent = (doc ? doc.name : '') + (fileHandle ? ' — ' + fileHandle.name : '') + (dirty ? ' •' : '');
-  document.title = (dirty ? '• ' : '') + (doc ? doc.name : 'Omniverse') + ' · Omniverse';
+  const unsaved = dirty && cloud.on;   // on its own the editor keeps everything in this browser as you go
+  $('#docname').textContent = (doc ? doc.name : '') + (unsaved ? ' •' : '');
+  document.title = (unsaved ? '• ' : '') + (doc ? doc.name : 'Omniverse') + ' · Omniverse';
 }
 function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -709,6 +765,15 @@ function rotOfU(u){ let r = u, n = 0; while (r.parentId && n++ < 100000){ const 
   const m = r.multiverseId ? M(r.multiverseId) : null; return m ? m.rotation : 0; }
 function effDir(u){ return u.dir + rotOfU(u) + cumOffsetOf(u); }
 function setEffDir(u, a){ u.dir = round2(a - rotOfU(u) - cumOffsetOf(u)); }
+/* The direction people see: 0 is straight up, positive turns clockwise, from -180 to 180. */
+const wrap180 = a => { a = ((a + 180) % 360 + 360) % 360 - 180; return round2(a === -180 ? 180 : a); };
+function compassOf(u){ return wrap180(effDir(u) + 90); }
+/* Points a universe at a compass direction. Its own branches turn with it, keeping their shape.
+   `from` (used while dragging) holds the directions at the start, so the turn is measured from there. */
+function setCompass(u, c, from){
+  const delta = c - (from ? from.get('@c') : compassOf(u));
+  for (const x of [u, ...descendants(u)]) x.dir = round2((from ? from.get(x.id) : x.dir) + delta);
+}
 /* Points a new or moved universe into the widest open gap. Its own branches turn with it, keeping their shape. */
 function aimIntoGap(u){
   computeLayout();
@@ -737,7 +802,7 @@ function keepDirections(mutate){
   computeLayout();
   return r;
 }
-/* Spreads roots out evenly again (only when asked). Clears direction nudges in that area. */
+/* Spreads roots out evenly again (only when asked). Resets the directions in that area. */
 function autoArrange(mvKey){
   computeLayout();
   const ids = mvKey ? (L.gByKey.get(mvKey) || {members:[]}).members : doc.universes.map(u=>u.id);
@@ -879,7 +944,7 @@ async function confirmDeleteUniverse(u, withBranches){
   } else if (kids.length){
     heir = pickHeir(u);
     const others = kids.filter(c=>c!==heir);
-    msg = `<b>${esc(labelOf(heir))}</b> (picked at random) will take over ${name}'s timeline, starting ${u.parentId ? `where ${name} split off at ${fmt(u.branchTime)} ${esc(doc.settings.unit)}` : 'at the origin'}.`;
+    msg = `<b>${esc(labelOf(heir))}</b> (picked at random) will take over ${name}'s timeline, starting ${u.parentId ? `where ${name} split off at ${fmt(u.branchTime)}` : 'at the origin'}.`;
     if (others.length) msg += ` ${others.map(c=>'<b>'+esc(labelOf(c))+'</b>').join(', ')} will branch off ${esc(labelOf(heir))} at the same moment${others.length>1?'s':''} as before.`;
   } else {
     msg = `This deletes <b>${name}</b>. It has no branches.`;
@@ -1173,16 +1238,6 @@ function drawBubbles(){
     ctx.stroke();
   }
   const infos = [...L.uni.values()];
-  // lineage links (who branched from whom)
-  if (S.links){
-    for (const info of infos){
-      if (!info.parent) continue;
-      const a = info.parent.bubble, b = info.bubble;
-      ctx.strokeStyle = rgba(hexToRgb(info.u.color), 0.25);
-      ctx.lineWidth = Math.max(info.r*1.1, 2/z);
-      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
-    }
-  }
   // bubbles
   for (const info of infos){
     const b = info.bubble, r = info.r, col = hexToRgb(info.u.color);
@@ -1201,10 +1256,6 @@ function drawBubbles(){
   for (const info of infos){
     const [bx,by] = toScreen(info.bubble.x, info.bubble.y);
     lp.addCircle(bx, by, info.r*1.55*z + 1);
-    if (S.links && info.parent){
-      const [ax,ay] = toScreen(info.parent.bubble.x, info.parent.bubble.y);
-      lp.addSeg(ax, ay, bx, by, Math.max(info.r*1.1*z, 2)/2);
-    }
   }
   for (const g of L.groups){
     if (!g.mv) continue;
@@ -1286,12 +1337,12 @@ function showTip(e, html){
   t.style.left = x + 'px'; t.style.top = y + 'px';
 }
 function universeTip(u, t){
-  const unit = esc(doc.settings.unit), m = u.multiverseId ? M(u.multiverseId) : null, p = u.parentId ? U(u.parentId) : null;
+  const m = u.multiverseId ? M(u.multiverseId) : null, p = u.parentId ? U(u.parentId) : null;
   const li = L && L.uni.get(u.id);
   let h = `<b>${esc(labelOf(u))}</b><br>${m ? esc(m.name) : 'Standalone'}${li ? ' · ' + li.rank : ''}<br>`;
-  h += p ? `Split from ${esc(labelOf(p))} at ${fmt(u.branchTime)} ${unit}<br>` : `Begins at the origin<br>`;
-  h += `Present: ${fmt(u.endTime)} ${unit}`;
-  if (t != null) h += `<br><span style="color:var(--accent)">This point: ${fmt(t)} ${unit}</span>`;
+  h += p ? `Split from ${esc(labelOf(p))} at ${fmt(u.branchTime)}<br>` : `Begins at the origin<br>`;
+  h += `Present: ${fmt(u.endTime)}`;
+  if (t != null) h += `<br><span style="color:var(--accent)">This point: ${fmt(t)}</span>`;
   return h;
 }
 
@@ -1330,7 +1381,8 @@ canvas.addEventListener('pointerdown', e => {
     const u = U(hit.id); drag = Object.assign(base, {kind:'origin', ox:u.x, oy:u.y});
   } else if (hit.part === 'tip'){
     const u = U(hit.id), o = L.uni.get(u.id).g.origin;
-    drag = Object.assign(base, {kind:'tip', a0:Math.atan2(p.y-o.y, p.x-o.x), off0:u.angleOffset || 0});
+    const from = new Map([[ '@c', compassOf(u) ], ...[u, ...descendants(u)].map(x=>[x.id, x.dir])]);
+    drag = Object.assign(base, {kind:'tip', a0:Math.atan2(p.y-o.y, p.x-o.x), from});
   } else if (hit.part === 'bubble'){
     const u = U(hit.id), info = L.uni.get(u.id);
     if (!u.parentId && !u.multiverseId) drag = Object.assign(base, {kind:'origin', ox:u.x, oy:u.y});
@@ -1358,15 +1410,13 @@ canvas.addEventListener('pointermove', e => {
       // moving around the origin (side to side) turns the universe; hold Shift to keep its direction
       if (!e.shiftKey){
         let d = (Math.atan2(p.y-o.y, p.x-o.x) - drag.a0) * 180/Math.PI;
-        let a = Math.round(drag.off0 + d);
-        a = ((a + 180) % 360 + 360) % 360 - 180;
-        u.angleOffset = a;
+        setCompass(u, wrap180(Math.round(drag.from.get('@c') + d)), drag.from);
       }
       if (isSel('u', u.id)){
         document.querySelectorAll('#right [data-k="endTime"]').forEach(i => i.value = fmt(u.endTime));
-        document.querySelectorAll('#right [data-k="angleOffset"]').forEach(i => i.value = fmt(u.angleOffset));
+        document.querySelectorAll('#right [data-id="compass"] input').forEach(i => i.value = fmt(compassOf(u)));
       }
-      showTip(e, `<b>${esc(labelOf(u))}</b><br>Present: ${fmt(u.endTime)} ${esc(doc.settings.unit)}<br>Direction nudge: ${fmt(u.angleOffset)}°<br><span style="color:var(--dim)">Hold Shift to keep the direction</span>`);
+      showTip(e, `<b>${esc(labelOf(u))}</b><br>Present: ${fmt(u.endTime)}<br>Direction: ${fmt(compassOf(u))}° (0 is straight up)<br><span style="color:var(--dim)">Hold Shift to keep the direction</span>`);
     }
     requestDraw();
     return;
@@ -1379,7 +1429,7 @@ canvas.addEventListener('pointermove', e => {
   if (tool === 'universe'){
     if (hit && hit.part === 'path'){
       ghost = {x:hit.x, y:hit.y};
-      showTip(e, `Branch a new universe from <b>${esc(labelOf(U(hit.id)))}</b><br>at ${fmt(Math.round(hit.t*10)/10)} ${esc(doc.settings.unit)}`);
+      showTip(e, `Branch a new universe from <b>${esc(labelOf(U(hit.id)))}</b><br>at ${fmt(Math.round(hit.t*10)/10)}`);
     } else if (hit && hit.part === 'origin' && hit.type === 'm'){
       showTip(e, `Add a new universe starting at the origin of <b>${esc(M(hit.id).name)}</b>`);
     } else if (hit && hit.part === 'bubble'){
@@ -1463,8 +1513,8 @@ function placeUniverse(p){
 window.addEventListener('keydown', e => {
   const typing = e.target.matches('input,textarea,select');
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && e.key.toLowerCase() === 's'){ e.preventDefault(); if (typing) e.target.blur(); saveFile(e.shiftKey); return; }
-  if (mod && e.key.toLowerCase() === 'o'){ e.preventDefault(); openFile(); return; }
+  if (mod && e.key.toLowerCase() === 's'){ e.preventDefault(); if (typing) e.target.blur(); exportFile(); return; }
+  if (mod && e.key.toLowerCase() === 'o'){ e.preventDefault(); importFile(); return; }
   if (typing) return;
   if (mod && e.key.toLowerCase() === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && e.key.toLowerCase() === 'y'){ e.preventDefault(); redo(); return; }
@@ -1622,31 +1672,26 @@ function propsOmni(el){
     <label>Notes<textarea data-k="notes">${esc(doc.notes)}</textarea></label>
     <div class="stat"><b>${doc.multiverses.length}</b> multiverses · <b>${doc.universes.length}</b> universes</div>
     <hr>
-    <div class="two">
-      <label>Time unit<input id="sUnit" value="${esc(S.unit)}"></label>
-      <label>Default present<input id="sPresent" type="number" step="0.1" min="0.1" value="${S.present}"></label>
-    </div>
+    <label>Default present for new universes<input id="sPresent" type="number" step="0.1" min="0.1" value="${S.present}"></label>
     ${sliderNum('Root length (zoom of time)', '', S.scale, 4, 80, 1, {id:'scale'})}
     ${sliderNum('Line thickness', '', S.thickness, 0.2, 4, 0.1, {id:'thickness'})}
-    ${sliderNum('Bubble spacing (bubble view)', '', S.spacing, 0, 120, 1, {id:'spacing'})}
+    ${sliderNum('Bubble spacing (canopy view)', '', S.spacing, 0, 120, 1, {id:'spacing'})}
     <label class="chk"><input id="sLabels" type="checkbox" ${S.labels?'checked':''}> Show names</label>
     <label class="chk"><input id="sRings" type="checkbox" ${S.rings?'checked':''}> Time rings (root view)</label>
-    <label class="chk"><input id="sLinks" type="checkbox" ${S.links?'checked':''}> Branch links (bubble view)</label>
     <label class="chk"><input id="sStars" type="checkbox" ${S.stars?'checked':''}> Starfield background</label>
-    <div class="btns"><button id="bResetBubbles" title="Put every bubble back in its automatic spot">Reset bubble layout</button>
-      <button id="bArrangeAll" title="Spread every root out evenly again and clear direction nudges">Auto-arrange all roots</button></div>
+    <div class="btns"><button id="bResetBubbles" title="Put every bubble back in its automatic spot">Reset canopy layout</button>
+      <button id="bArrangeAll" title="Spread every root out evenly again">Auto-arrange all roots</button></div>
     <hr>
     <div class="help">
       <b style="color:var(--text)">Root view</b> shows every universe as a root growing out of its multiverse's origin (the big bang). The further from the centre, the later in time. Where a root splits, a new universe was born, and the end of each root is that universe's present.<br><br>
-      <b style="color:var(--text)">Bubble view</b> looks at the same roots head-on, so each universe is a circle inside its multiverse.<br><br>
-      <kbd>1</kbd>/<kbd>2</kbd> switch view · <kbd>V</kbd> select · <kbd>U</kbd> place universe · <kbd>M</kbd> place multiverse · <kbd>F</kbd> fit · <kbd>G</kbd> group selected into a new multiverse · <kbd>Del</kbd> delete (<kbd>Shift</kbd>+<kbd>Del</kbd> also deletes branches) · <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>A</kbd> select all universes · scroll to zoom · right-drag or <kbd>Space</kbd>-drag to pan.<br><br>
-      Your work is also kept in this browser automatically, but use <b style="color:var(--text)">Save</b> to keep a real file.
+      <b style="color:var(--text)">Canopy view</b> looks at the same roots head-on, so each universe is a circle inside its multiverse.<br><br>
+      <kbd>1</kbd>/<kbd>2</kbd> switch view · <kbd>V</kbd> select · <kbd>U</kbd> place universe · <kbd>M</kbd> place multiverse · <kbd>F</kbd> fit · <kbd>G</kbd> group selected into a new multiverse · <kbd>Del</kbd> delete (<kbd>Shift</kbd>+<kbd>Del</kbd> also deletes branches) · <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> export · <kbd>Ctrl</kbd>+<kbd>O</kbd> import · <kbd>Ctrl</kbd>+<kbd>A</kbd> select all universes · scroll to zoom · right-drag or <kbd>Space</kbd>-drag to pan.<br><br>
+      Changes save by themselves. Use <b style="color:var(--text)">Export</b> to keep a copy as a file, and <b style="color:var(--text)">Import</b> to bring one in.
     </div>`;
   bindFields(el, doc, {onInput:()=>updateButtons()});
   const set = (id, k, f) => { const inp = el.querySelector('#'+id);
     inp.addEventListener('input', () => { const v = f(inp); if (v === null) return; S[k] = v; requestDraw(); });
     inp.addEventListener('change', () => commit()); };
-  set('sUnit','unit', i=>i.value);
   set('sPresent','present', i=>{ const v = Number(i.value); return Number.isFinite(v) && v > 0 ? v : null; });
   for (const k of ['scale','thickness','spacing']){
     const box = el.querySelector(`.sn[data-id="${k}"]`), ins = box.querySelectorAll('input');
@@ -1659,12 +1704,12 @@ function propsOmni(el){
       inp.addEventListener('change', () => { inp.value = fmt(S[k]); commit(); });
     });
   }
-  for (const [id,k] of [['sLabels','labels'],['sRings','rings'],['sLinks','links'],['sStars','stars']]) set(id,k,i=>i.checked);
-  el.querySelector('#bResetBubbles').onclick = () => { doc.universes.forEach(u=>{u.bx=null; u.by=null;}); commit(); refreshAll(); toast('Bubble layout reset.'); };
+  for (const [id,k] of [['sLabels','labels'],['sRings','rings'],['sStars','stars']]) set(id,k,i=>i.checked);
+  el.querySelector('#bResetBubbles').onclick = () => { doc.universes.forEach(u=>{u.bx=null; u.by=null;}); commit(); refreshAll(); toast('Canopy layout reset.'); };
   el.querySelector('#bArrangeAll').onclick = () => { autoArrange(null); commit(); refreshAll(); toast('Roots spread out evenly. Press Ctrl+Z to undo.'); };
 }
 function propsUniverse(el, u){
-  const info = L.uni.get(u.id), unit = esc(doc.settings.unit);
+  const info = L.uni.get(u.id);
   const sub = new Set([u.id, ...descendants(u).map(d=>d.id)]);
   const mvName = x => x.multiverseId ? (M(x.multiverseId)||{}).name : 'Standalone';
   const parents = doc.universes.filter(x=>!sub.has(x.id))
@@ -1684,12 +1729,12 @@ function propsUniverse(el, u){
     <label>Name<input data-k="name" value="${esc(u.name)}"></label>
     <label>Multiverse<select id="pMv">${mvOpts}</select></label>
     <label>Branches off from<select id="pParent">${parentOpts}</select></label>
-    ${sliderNum(`Splits at (${unit})${u.parentId ? '' : ' · starts at the origin'}`, 'branchTime', u.branchTime, 0, parentU ? parentU.endTime : 1, 0.1, {disabled:!u.parentId})}
-    ${sliderNum(`Present (${unit})`, 'endTime', u.endTime, 0.1, presentMax, 0.1, {noMax:true})}
-    ${sliderNum('Direction nudge (degrees, full circle)', 'angleOffset', u.angleOffset, -180, 180, 1)}
+    ${sliderNum(`Splits at${u.parentId ? '' : ' · starts at the origin'}`, 'branchTime', u.branchTime, 0, parentU ? parentU.endTime : 1, 0.1, {disabled:!u.parentId})}
+    ${sliderNum('Present', 'endTime', u.endTime, 0.1, presentMax, 0.1, {noMax:true})}
+    ${sliderNum('Direction (degrees, 0 is straight up)', '', compassOf(u), -180, 180, 1, {id:'compass'})}
     ${sliderNum('Waviness', 'wave', u.wave || 0, 0, 25, 1)}
     <label>Notes<textarea data-k="notes">${esc(u.notes)}</textarea></label>
-    <div class="stat">Importance: <b>${info.rank}</b> (worked out from how long it and its branches have lasted)<br>Age: <b>${fmt(info.te - info.tb)} ${unit}</b> since it split off<br>Branches: <b>${kids}</b> direct, <b>${sub.size-1}</b> total</div>
+    <div class="stat">Importance: <b>${info.rank}</b> (worked out from how long it and its branches have lasted)<br>Age: <b>${fmt(info.te - info.tb)}</b> since it split off<br>Branches: <b>${kids}</b> direct, <b>${sub.size-1}</b> total</div>
     <div class="btns">
       <button id="pBranch">+ Branch</button>
       <button id="pFocus">Centre view</button>
@@ -1703,10 +1748,22 @@ function propsUniverse(el, u){
     fix: {
       branchTime: v => { const p = U(u.parentId); return p ? clamp(v, 0, p.endTime) : 0; },
       endTime: v => Math.max(v, (u.parentId ? u.branchTime : 0) + 0.05),
-      angleOffset: v => clamp(v, -180, 180), wave: v => clamp(v, 0, 40),
+      wave: v => clamp(v, 0, 40),
       name: v => v
     }
   });
+  { // direction: the slider and the number box both turn the universe (and its branches)
+    const ins = el.querySelectorAll('.sn[data-id="compass"] input');
+    ins.forEach(inp => {
+      inp.addEventListener('input', () => {
+        const v = Number(inp.value); if (inp.value === '' || !Number.isFinite(v)) return;
+        setCompass(u, wrap180(clamp(v, -180, 180)));
+        ins.forEach(o => { if (o !== inp) o.value = fmt(compassOf(u)); });
+        computeLayout(); requestDraw(); updateButtons();
+      });
+      inp.addEventListener('change', () => { inp.value = fmt(compassOf(u)); commit(); });
+    });
+  }
   el.querySelector('#pMv').onchange = e => {
     const cut = moveToMultiverse(u, e.target.value || null);
     if (cut) toast(`${u.name} was split off from its parent, since a branch has to stay in its parent's multiverse.`);
@@ -1730,7 +1787,7 @@ function propsMultiverse(el, m){
     <div class="btns">
       <button id="pAdd">+ Universe</button>
       <button id="pFocus">Centre view</button>
-      <button id="pArrange" title="Spread this multiverse's roots out evenly again and clear their direction nudges">Auto-arrange roots</button>
+      <button id="pArrange" title="Spread this multiverse's roots out evenly again ">Auto-arrange roots</button>
     </div>
     <div class="btns">
       <button id="pDel" class="danger" title="Remove the multiverse but keep its universes as standalone ones">Delete (keep universes)</button>
@@ -1782,41 +1839,23 @@ function download(name, data, type){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
 }
-async function saveFile(saveAs){
+/* Changes save on their own (to the shared map, or to this browser when opened as a plain file),
+   so files are only for taking a copy out (Export) or bringing a map in (Import). */
+function exportFile(){
   commit();
-  if (cloud.on){
-    if (!saveAs && cloud.editor){
-      if (!cloud.pending){ toast('Everything is already saved to the shared map.'); return; }
-      await pushNow(); if (!cloud.pending) toast('Saved to the shared map.'); return;
-    }
-    download(fileBase() + '.omniverse.json', JSON.stringify(serialize(), null, 2), 'application/json');
-    toast('Downloaded ' + fileBase() + '.omniverse.json'); return;
-  }
-  const data = JSON.stringify(serialize(), null, 2);
-  if (window.showSaveFilePicker){
-    try {
-      if (!fileHandle || saveAs){
-        fileHandle = await window.showSaveFilePicker({ suggestedName: fileBase() + '.omniverse.json',
-          types:[{description:'Omniverse map', accept:{'application/json':['.json']}}] });
-      }
-      const w = await fileHandle.createWritable(); await w.write(data); await w.close();
-      dirty = false; updateButtons(); toast('Saved to ' + fileHandle.name); return;
-    } catch (err){
-      if (err && err.name === 'AbortError') return;
-      console.warn('Direct save failed, falling back to download', err); fileHandle = null;
-    }
-  }
-  download(fileBase() + '.omniverse.json', data, 'application/json');
-  dirty = false; updateButtons(); toast('Downloaded ' + fileBase() + '.omniverse.json');
+  download(fileBase() + '.omniverse.json', JSON.stringify(serialize(), null, 2), 'application/json');
+  toast('Exported ' + fileBase() + '.omniverse.json');
 }
-async function openFile(){
-  if (cloud.on && cloud.editor){
-    if (!await ask('Replace the shared map?', 'The file you open becomes the shared map that everyone sees. The current version stays in <b>History</b>, so you can restore it.', 'Choose file')) return;
-  } else if (dirty && !await ask('Open another file?', 'You have unsaved changes. If you open another file now, those changes are lost unless you save first.', 'Open anyway')) return;
+async function importFile(){
+  const shared = cloud.on && cloud.editor;
+  if (!await ask(shared ? 'Replace the shared map?' : 'Replace this map?',
+    (shared ? 'The file you import becomes the shared map that everyone sees. The current version stays in <b>History</b>.'
+            : cloud.on ? 'The file you import replaces the map on this screen only, since you are not logged in.'
+            : 'The file you import replaces the map on this screen.') + ' You can also press <b>Undo</b> straight after.', 'Choose file')) return;
   if (window.showOpenFilePicker){
     try {
       const [h] = await window.showOpenFilePicker({ types:[{description:'Omniverse map', accept:{'application/json':['.json']}}] });
-      const f = await h.getFile(); loadText(await f.text(), h); return;
+      const f = await h.getFile(); loadText(await f.text()); return;
     } catch (err){
       if (err && err.name === 'AbortError') return;
       console.warn('File picker failed, using the basic one', err);
@@ -1826,27 +1865,18 @@ async function openFile(){
 }
 $('#fileInput').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
-  loadText(await f.text(), null);
+  loadText(await f.text());
 });
-function loadText(txt, handle){
+function loadText(txt){
   let d;
   try { d = normalize(JSON.parse(txt)); }
-  catch (err){ alert('That file could not be opened as an omniverse map.\n\n' + err.message); return; }
-  doc = d; fileHandle = handle || null; dirty = false; selection = [];
-  computeLayout(); resetHistory(); autosave(lastSnap); refreshAll(); fit();
-  toast('Opened ' + doc.name);
-}
-async function newFile(){
-  if (cloud.on && cloud.editor){
-    if (!await ask('Clear the shared map?', 'This starts a new, empty omniverse as the shared map that everyone sees. The current version stays in <b>History</b>, so you can restore it.', 'Start new')) return;
-  } else if (dirty && !await ask('Start a new omniverse?', 'You have unsaved changes. If you start a new omniverse now, those changes are lost unless you save first.', 'Start new')) return;
-  doc = newDoc(); fileHandle = null; dirty = false; selection = [];
-  computeLayout(); resetHistory(); autosave(lastSnap); refreshAll(); cam = {x:0, y:0, z:1}; requestDraw();
-  toast('New omniverse. Pick + Multiverse to place your first one.');
+  catch (err){ toast('That file could not be imported as an omniverse map. ' + err.message); return; }
+  selection = []; replaceDoc(d); fit();
+  toast('Imported ' + doc.name + '. Press Undo to go back.');
 }
 function exportPng(){
   draw();
-  canvas.toBlob(b => { if (b) download(fileBase() + (view === 'root' ? '-roots' : '-bubbles') + '.png', b); }, 'image/png');
+  canvas.toBlob(b => { if (b) download(fileBase() + (view === 'root' ? '-roots' : '-canopy') + '.png', b); }, 'image/png');
 }
 
 /* ======================= shared map (username + catchphrase) =======================
@@ -1863,9 +1893,15 @@ const cloud = {
   updatedBy: '', updatedAt: null,
   pending: false,       // edits not yet saved to the shared map
   saving: false, again: false, timer: 0, retry: 0,
-  state: 'loading', busy: false, leaving: false, viewerWarned: false, newer: false
+  state: 'loading', busy: false, leaving: false, viewerWarned: false, newer: false,
+  baseSnap: '',         // the shared map as it was at `version`; what local edits are measured against
+  syncing: false,       // fetching and merging someone else's changes
+  online: [],           // names of people who have the map open right now
+  pollTimer: 0
 };
-const PUSH_DELAY = 1200, POLL_MS = 15000;
+/* Live editing: changes go up shortly after they're made, and other people's come down every couple
+   of seconds and are merged in, so several people can work on the map at once. */
+const PUSH_DELAY = 600, POLL_MS = 2000, POLL_HIDDEN_MS = 10000;
 
 /* One call to api.php. Resolves {data} or {error:{code, message, status}}. */
 async function api(action, body, query){
@@ -1904,9 +1940,8 @@ function renderCloud(){
   const acct = !cloud.user
     ? `<button id="cLogin" class="login" title="Log in with your username and the catchphrase to edit the shared map">Log in</button>`
     : `<button id="cHistory" title="See and restore earlier versions of the shared map">History</button>` +
-      `<span class="who" title="Logged in. Your changes save to the shared map.">${esc(cloud.user)}</span>` +
       `<button id="cLogout" title="Log out">Log out</button>`;
-  box.innerHTML = pill + acct;
+  box.innerHTML = pill + acct + onlineHtml();
   $('#cPill').onclick = () => {
     if (cloud.state === 'newer' || cloud.state === 'viewEdited') reloadShared();
     else if (cloud.state === 'locked') logIn();
@@ -1916,12 +1951,18 @@ function renderCloud(){
   if ($('#cLogout')) $('#cLogout').onclick = logOut;
   if ($('#cHistory')) $('#cHistory').onclick = showHistory;
   // Buttons whose meaning changes with the shared map
-  $('#bSave').title = cloud.editor ? 'Save to the shared map now (Ctrl+S). Changes also save on their own.' : 'Download this map as a file (Ctrl+S)';
-  $('#bSaveAs').textContent = 'Download';
-  $('#bSaveAs').title = 'Download a copy of this map as a file (Ctrl+Shift+S)';
-  $('#bNew').title = cloud.editor ? 'Clear the shared map and start a new, empty omniverse' : 'Start a new, empty omniverse (on this screen only)';
-  $('#bOpen').title = cloud.editor ? 'Open a map file and make it the shared map (Ctrl+O)' : 'Open a saved omniverse file (on this screen only) (Ctrl+O)';
+  $('#bImport').title = cloud.editor ? 'Bring in a map file as the shared map (Ctrl+O)' : 'Bring in a map file, on this screen only (Ctrl+O)';
 }
+/* "Online: you, then everyone else who has the map open." */
+function onlineHtml(){
+  const others = cloud.online.filter(n => !cloud.user || n.toLowerCase() !== cloud.user.toLowerCase());
+  const names = (cloud.user ? [cloud.user] : []).concat(others);
+  if (!names.length) return '';
+  const tip = others.length ? 'Editing the map with you right now: ' + others.join(', ') : cloud.user ? 'Only you have the map open right now' : '';
+  return `<span id="cOnline" class="online" title="${esc(tip)}"><span class="olabel">Online:</span>` +
+    names.map((n, i) => `<span class="oname${cloud.user && i === 0 ? ' me' : ''}" style="--dot:${nameColor(n)}">${esc(n)}</span>`).join('') + '</span>';
+}
+function nameColor(n){ let h = 0; for (const ch of n.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 85% 68%)`; }
 function setState(){
   if (cloud.locked) cloud.state = 'locked';
   else if (!cloud.loaded) { if (cloud.state !== 'offline') cloud.state = 'loading'; }
@@ -1935,7 +1976,7 @@ function setState(){
 
 function saveDraft(){
   if (!cloud.editor) return;
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({user:cloud.user, base:cloud.version, data:lastSnap, at:Date.now()})); } catch(e){}
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({user:cloud.user, base:cloud.version, baseData:cloud.baseSnap, data:lastSnap, at:Date.now()})); } catch(e){}
 }
 function clearDraft(){ try { localStorage.removeItem(DRAFT_KEY); } catch(e){} }
 function readDraft(){
@@ -1952,8 +1993,8 @@ function applyRemote(row, first){
   const keepSel = selection;
   doc = normalize(row.data);
   cloud.version = row.version; cloud.updatedBy = row.updated_by || ''; cloud.updatedAt = row.updated_at;
-  cloud.pending = false; cloud.newer = false; dirty = false; fileHandle = null;
-  computeLayout(); resetHistory();
+  cloud.pending = false; cloud.newer = false; dirty = false;
+  computeLayout(); resetHistory(); cloud.baseSnap = lastSnap;
   selection = keepSel.filter(s => s.type==='u' ? U(s.id) : M(s.id));
   refreshAll();
   if (first) fit();
@@ -1979,8 +2020,8 @@ async function cloudLoad(first){
   if (data.data) applyRemote(data, first);
   else {
     cloud.version = 0; cloud.updatedBy = ''; cloud.updatedAt = null;
-    blankScreen();
-    if (first) toast(cloud.editor ? 'The shared map is empty. Press Open to upload a map file.' : 'The shared map is empty.');
+    blankScreen(); cloud.baseSnap = lastSnap;
+    if (first) toast(cloud.editor ? 'The shared map is empty. Press Import to bring in a map file.' : 'The shared map is empty.');
     setState();
   }
   if (cloud.editor) await offerDraft();
@@ -2001,14 +2042,14 @@ function cloudChanged(){
 }
 
 function pushNow(){ clearTimeout(cloud.timer); return push(); }
-async function push(force){
+async function push(){
   if (!cloud.on || !cloud.editor) return;
-  if (cloud.saving){ cloud.again = true; return; }
-  if (!cloud.pending && !force) return;
+  if (cloud.saving || cloud.syncing){ cloud.again = true; return; }
+  if (!cloud.pending) return;
   cloud.saving = true; cloud.again = false; setState();
   const snap = lastSnap;
   const payload = Object.assign({format:FORMAT, version:FORMAT_VERSION, savedAt:new Date().toISOString()}, JSON.parse(snap), {format:FORMAT, version:FORMAT_VERSION});
-  const { data: r, error } = await api('save', { data: payload, base: force ? -1 : cloud.version });
+  const { data: r, error } = await api('save', { data: payload, base: cloud.version });
   cloud.saving = false;
   if (error){
     console.warn('Save failed', error);
@@ -2023,30 +2064,51 @@ async function push(force){
     return;
   }
   cloud.retry = 0;
-  if (!r.ok){ setState(); await conflict(); return; }
+  if (!r.ok){ await syncNow(); return; }   // someone saved first: merge their changes in, then save again
   cloud.version = r.version; cloud.updatedAt = r.updated_at; cloud.updatedBy = r.updated_by; cloud.newer = false;
+  cloud.baseSnap = snap;
   if (lastSnap === snap){ cloud.pending = false; dirty = false; clearDraft(); updateButtons(); }
   else saveDraft();
   if (cloud.again || cloud.pending){ clearTimeout(cloud.timer); cloud.timer = setTimeout(push, PUSH_DELAY); }
   setState();
 }
 
-/* Someone else saved while this person was editing. */
-async function conflict(){
-  if (cloud.busy) return; cloud.busy = true;
+/* Fetches the shared map and merges it with what's on this screen. Edits made here are kept,
+   other people's edits are added, and if anything of ours is left over it's saved. */
+async function syncNow(){
+  if (cloud.syncing || cloud.saving || !cloud.loaded) return;
+  if (drag){ setTimeout(syncNow, 300); return; }        // finish the drag first
+  cloud.syncing = true;
   try {
-    const { data } = await api('map');
-    if (!data || !data.data){ cloud.busy = false; return push(true); }
-    const keepMine = await ask('Someone else saved first',
-      `<b>${esc(data.updated_by || 'Another editor')}</b> saved the shared map ${esc(ago(data.updated_at))}, while you were making changes.<br><br>` +
-      `<b>Load theirs</b> shows their version. Yours is downloaded as a file first, so nothing is lost.<br>` +
-      `<b>Keep mine</b> saves your version over theirs. Theirs stays in History.`, 'Keep mine', 'Load theirs');
-    if (keepMine){ cloud.busy = false; await push(true); }
-    else {
-      download(fileBase() + '-my-unsaved-changes.omniverse.json', JSON.stringify(serialize(), null, 2), 'application/json');
-      clearDraft(); applyRemote(data, false); toast('Loaded ' + (data.updated_by || 'their') + "'s version. Yours was downloaded.");
-    }
-  } finally { cloud.busy = false; }
+    const { data: row, error } = await api('map');
+    if (error || !row){ if (error && error.code === 'login_required'){ cloud.syncing = false; cloud.user = null; cloud.editor = false; await cloudLoad(false); } return; }
+    if (drag){ setTimeout(syncNow, 300); return; }
+    if ((row.version || 0) <= cloud.version) return;
+    mergeRemote(row);
+  } finally { cloud.syncing = false; }
+  if (cloud.pending && cloud.editor){ clearTimeout(cloud.timer); cloud.timer = setTimeout(push, cloud.again ? 0 : PUSH_DELAY); }
+}
+function mergeRemote(row){
+  commit();                                              // a half-finished edit becomes its own undo step first
+  const theirs = row.data ? normalize(row.data) : newDoc();
+  const base = cloud.baseSnap ? JSON.parse(cloud.baseSnap) : JSON.parse(lastSnap);
+  const merged = mergeDoc(base, JSON.parse(lastSnap), theirs);
+  const wasEmpty = !doc.universes.length && !doc.multiverses.length;
+  cloud.version = row.version || 0; cloud.updatedBy = row.updated_by || ''; cloud.updatedAt = row.updated_at;
+  cloud.baseSnap = JSON.stringify(theirs); cloud.newer = false;
+  if (JSON.stringify(merged) !== lastSnap){
+    applyDoc(merged); lastSnap = snapshot();
+    try { localStorage.setItem(AUTOSAVE_KEY, lastSnap); } catch(e){}
+    computeLayout();
+    selection = selection.filter(s => s.type==='u' ? U(s.id) : M(s.id));
+    // don't redraw the side panel under someone who is typing in it
+    const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#right') && document.activeElement.matches('input,textarea,select');
+    if (typing){ refreshTree(); updateButtons(); requestDraw(); } else refreshAll();
+    if (wasEmpty) fit();
+  }
+  cloud.pending = !same(JSON.parse(lastSnap), theirs);
+  if (cloud.pending){ dirty = true; saveDraft(); } else { dirty = false; clearDraft(); }
+  updateButtons(); setState();
 }
 
 /* Changes left from a visit that ended before they were saved. */
@@ -2057,8 +2119,10 @@ async function offerDraft(){
   cloud.busy = true;
   try {
     if (d.base === cloud.version){
-      undoStack.push(lastSnap); redoStack = []; doc = parsed; lastSnap = snapshot();
-      afterDocSwap(); toast('Restored the changes you had not saved last time, and saved them.');
+      replaceDoc(parsed); toast('Restored the changes you had not saved last time, and saved them.');
+    } else if (d.baseData && (() => { try { return JSON.parse(d.baseData); } catch(e){ return null; } })()){
+      replaceDoc(mergeDoc(JSON.parse(d.baseData), parsed, doc));
+      toast('Added the changes you had not saved last time to the latest map.');
     } else {
       const mine = await ask('Unsaved changes from last time',
         `This browser still has changes you made ${esc(ago(d.at))} that never reached the shared map. Someone has saved the shared map since then.<br><br>` +
@@ -2069,9 +2133,9 @@ async function offerDraft(){
   } finally { cloud.busy = false; }
 }
 
-/* Checks now and then whether someone else saved a newer version. */
+/* Every couple of seconds: who's online, and has anyone saved something new? */
 async function poll(){
-  if (!cloud.on || document.hidden || !cloud.loaded || cloud.saving || cloud.busy) return;
+  if (!cloud.on || cloud.locked || !cloud.loaded) return;
   const { data, error } = await api('meta');
   if (error){
     if (error.code === 'login_required'){ cloud.user = null; cloud.editor = false; await cloudLoad(false); return; }
@@ -2079,22 +2143,24 @@ async function poll(){
     return;
   }
   if (cloud.state === 'offline' && !cloud.retry) setState();
-  const v = data.version || 0;
-  if (v <= cloud.version) return;
-  if (cloud.pending){
-    if (cloud.editor) pushNow();           // the save notices the clash and asks
-    else { cloud.newer = true; setState(); }
-    return;
-  }
-  if (busyUI()) return;                     // try again next time
-  const full = await api('map');
-  if (full.data && full.data.data && !cloud.pending && !busyUI()){
-    applyRemote(full.data, false);
-    toast((full.data.updated_by || 'Someone') + ' saved changes. Showing the latest.');
-  }
+  const online = Array.isArray(data.online) ? data.online.map(String) : [];
+  if (online.join('\n') !== cloud.online.join('\n')){ cloud.online = online; renderCloud(); }
+  if ((data.version || 0) > cloud.version && !cloud.saving) await syncNow();
+}
+function schedulePoll(ms){
+  clearTimeout(cloud.pollTimer);
+  cloud.pollTimer = setTimeout(async () => {
+    try { await poll(); } catch(e){ console.warn(e); }
+    schedulePoll();
+  }, ms != null ? ms : document.hidden ? POLL_HIDDEN_MS : POLL_MS);
+}
+/* Tells the server straight away that this page closed, so others stop seeing this person online. */
+function sayLeaving(){
+  if (!cloud.on || !cloud.user) return;
+  try { fetch(API + '?a=leave', { method:'POST', keepalive:true, credentials:'include', headers:{'Content-Type':'application/json','X-Omniverse':'1'}, body:'{}' }); } catch(e){}
 }
 async function reloadShared(){
-  if (cloud.pending && !await ask('Load the latest shared map?', 'The changes you made on this screen will be replaced. Use Download first if you want to keep them.', 'Load latest')) return;
+  if (cloud.pending && !await ask('Load the latest shared map?', 'The changes you made on this screen will be replaced. Use Export first if you want to keep them.', 'Load latest')) return;
   cloud.pending = false; await cloudLoad(false);
 }
 
@@ -2166,8 +2232,7 @@ async function showHistory(){
     const { data: h, error: e2 } = await api('version', null, '&v=' + encodeURIComponent(v));
     if (e2 || !h){ toast('Could not load that version.'); return; }
     let parsed; try { parsed = normalize(h.data); } catch(err){ toast('That version could not be opened: ' + err.message); return; }
-    undoStack.push(lastSnap); redoStack = []; doc = parsed; lastSnap = snapshot(); selection = [];
-    afterDocSwap(); toast('Restored version ' + v + '.');
+    replaceDoc(parsed); toast('Restored version ' + v + '.');
   });
   await p;
 }
@@ -2182,17 +2247,16 @@ async function cloudStart(){
   renderCloud();
   if (cloud.locked){ blankScreen(); setState(); logIn(); }
   else await cloudLoad(true);
-  setInterval(poll, POLL_MS);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
-  window.addEventListener('online', () => { if (cloud.locked) return; if (!cloud.loaded) cloudLoad(true); else if (cloud.pending && cloud.editor) pushNow(); else poll(); });
+  schedulePoll(0);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) schedulePoll(0); });
+  window.addEventListener('pagehide', sayLeaving);
+  window.addEventListener('online', () => { if (cloud.locked) return; if (!cloud.loaded) cloudLoad(true); else if (cloud.pending && cloud.editor) pushNow(); else schedulePoll(0); });
   return true;
 }
 
 /* ======================= wiring ======================= */
-$('#bNew').onclick = newFile;
-$('#bOpen').onclick = openFile;
-$('#bSave').onclick = () => saveFile(false);
-$('#bSaveAs').onclick = () => saveFile(true);
+$('#bImport').onclick = importFile;
+$('#bExport').onclick = exportFile;
 $('#bPng').onclick = exportPng;
 $('#bUndo').onclick = undo;
 $('#bRedo').onclick = redo;
@@ -2203,7 +2267,7 @@ $('#tUniverse').onclick = () => setTool('universe');
 $('#tMulti').onclick = () => setTool('multiverse');
 $('#bFit').onclick = fit;
 window.addEventListener('beforeunload', e => {
-  const unsaved = cloud.on ? (cloud.pending && cloud.editor && !cloud.leaving) : dirty;
+  const unsaved = cloud.on && cloud.pending && cloud.editor && !cloud.leaving;
   if (cloud.on && cloud.pending && cloud.editor) saveDraft();
   if (unsaved){ e.preventDefault(); e.returnValue = ''; }
 });

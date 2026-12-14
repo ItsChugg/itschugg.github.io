@@ -5,10 +5,11 @@
  * Data is stored in the settings' data_dir.
  *
  *   GET  api.php?a=status          who is logged in, whether viewing needs a login, names to pick from
- *   GET  api.php?a=meta            version of the shared map (cheap, for polling)
+ *   GET  api.php?a=meta            version of the shared map and who is online (cheap, polled every few seconds)
  *   GET  api.php?a=map             the shared map
  *   POST api.php?a=login           {user, phrase}
  *   POST api.php?a=logout
+ *   POST api.php?a=leave           this page closed: stop showing this person as online
  *   POST api.php?a=save            {data, base}  base = version the edit started from, -1 = overwrite
  *   GET  api.php?a=history         list of saved versions
  *   GET  api.php?a=version&v=N     one saved version
@@ -72,6 +73,32 @@ function ensureDataDir(string $dir): void {
 // Behind the Cloudflare tunnel every request comes from the tunnel, so use the visitor address Cloudflare passes on.
 function ip(): string { return preg_replace('/[^0-9a-fA-F:.]/', '', $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? 'unknown'); }
 
+/* ---------- who is online ----------
+   Every open, logged-in page checks in about every 2 seconds (every 10 when its tab is in the background).
+   A page that hasn't checked in for 30 seconds is no longer online. Keyed by session, so two tabs count once. */
+const ONLINE_FOR = 30;
+function presence(string $dir, ?string $sid, ?string $name, bool $leaving = false): array {
+    if (!is_dir($dir) && !@mkdir($dir, 0770, true)) return [];
+    $fh = @fopen($dir . '/presence.lock', 'c');
+    if (!$fh || !flock($fh, LOCK_EX)) return [];
+    $file = $dir . '/presence.php';
+    $list = readStored($file) ?: [];
+    $now = time(); $before = $list;
+    foreach ($list as $k => $e) if (!is_array($e) || ($e['t'] ?? 0) < $now - ONLINE_FOR) unset($list[$k]);
+    if ($sid !== null && $sid !== '') {
+        $key = hash('sha256', $sid);
+        if ($leaving) unset($list[$key]);
+        elseif ($name !== null) $list[$key] = ['u' => $name, 't' => $now];
+    }
+    if ($list !== $before) writeStored($file, $list);
+    flock($fh, LOCK_UN); fclose($fh);
+    $names = [];
+    foreach ($list as $e) $names[mb_strtolower($e['u'])] = $e['u'];
+    $names = array_values($names);
+    sort($names, SORT_NATURAL | SORT_FLAG_CASE);
+    return $names;
+}
+
 /* ---------- session ---------- */
 $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
     || strpos($_SERVER['HTTP_CF_VISITOR'] ?? '', 'https') !== false;
@@ -128,8 +155,14 @@ case 'login':
     session_start(); session_regenerate_id(true); $_SESSION['omniverse_user'] = $match; session_write_close();
     out(['user' => $match]);
 
+case 'leave':
+    if ($method !== 'POST') fail('Use POST.', 405);
+    if ($user !== null) presence($DATA, session_id(), $user, true);
+    out(['ok' => true]);
+
 case 'logout':
     if ($method !== 'POST') fail('Use POST.', 405);
+    if ($user !== null) presence($DATA, session_id(), $user, true);
     session_start(); $_SESSION = []; session_destroy();
     setcookie(session_name(), '', ['expires' => 1, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Strict']);
     out(['user' => null]);
@@ -137,9 +170,8 @@ case 'logout':
 case 'meta':
 case 'map':
     if (!$canView) fail('Log in to see the map.', 401, 'login_required');
-    $m = readStored($DATA . '/map.php');
-    if (!$m) out(['version' => 0, 'updated_at' => null, 'updated_by' => null, 'data' => null]);
-    if ($action === 'meta') unset($m['data']);
+    $m = readStored($DATA . '/map.php') ?: ['version' => 0, 'updated_at' => null, 'updated_by' => null, 'data' => null];
+    if ($action === 'meta') { unset($m['data']); $m['online'] = presence($DATA, session_id(), $user); }
     out($m);
 
 case 'save':
@@ -159,11 +191,21 @@ case 'save':
         out(['ok' => false, 'version' => $curV, 'updated_at' => $cur['updated_at'] ?? null, 'updated_by' => $cur['updated_by'] ?? null]);
     }
     $v = $curV + 1;
-    $row = ['version' => $v, 'updated_at' => gmdate('c'), 'updated_by' => $user, 'data' => $data];
+    $row = ['version' => $v, 'updated_at' => gmdate('c'), 'updated_by' => $user, 'data' => $data, 'started_at' => gmdate('c')];
+    // Live editing saves every second or so. To keep History readable, one person's saves within
+    // 10 minutes of each other become a single entry (the newest one), unless someone else saved in between.
+    $prevFile = $DATA . '/history/' . $curV . '.php';
+    $prev = $curV > 0 ? readStored($prevFile) : null;
+    if ($prev && ($prev['updated_by'] ?? null) === $user && strtotime((string)($prev['started_at'] ?? $prev['updated_at'] ?? '')) > time() - 600) {
+        $row['started_at'] = $prev['started_at'] ?? $prev['updated_at'];
+        $drop = $prevFile;
+    }
     writeStored($DATA . "/history/$v.php", $row);
     writeStored($DATA . '/map.php', $row);
-    $old = $v - $KEEP;
-    foreach (glob($DATA . '/history/*.php') ?: [] as $f) { if ((int)basename($f, '.php') <= $old) @unlink($f); }
+    if (isset($drop)) @unlink($drop);
+    $files = glob($DATA . '/history/*.php') ?: [];
+    usort($files, fn($a, $b) => (int)basename($b, '.php') <=> (int)basename($a, '.php'));
+    foreach (array_slice($files, $KEEP) as $f) @unlink($f);
     flock($lock, LOCK_UN);
     out(['ok' => true, 'version' => $v, 'updated_at' => $row['updated_at'], 'updated_by' => $user]);
 
