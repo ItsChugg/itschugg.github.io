@@ -112,6 +112,16 @@ footer #zoom::before{content:"Zoom ";color:var(--dim)}
 #right details.exp > summary::-webkit-details-marker{display:none}
 #right details.exp > summary::before{content:"\25B8";display:inline-block;margin-right:6px;transition:transform .15s}
 #right details.exp[open] > summary::before{transform:rotate(90deg)}
+#right .mlist{display:flex;flex-direction:column;gap:6px;margin:2px 0 12px}
+#right .mhead{font-size:.82rem;color:var(--muted)}
+#right .mrow{display:flex;gap:6px;align-items:center}
+#right .mrow input{background:rgba(255,255,255,.08);border:none;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);padding:6px 9px;color:#fff;font:.8rem var(--font)}
+#right .mrow input:focus{outline:none;box-shadow:inset 0 0 0 1px var(--accent)}
+#right .mrow .mtext{flex:1;min-width:0}
+#right .mrow .mt{width:64px;flex:none}
+#right .mrow .mdel{flex:none;padding:4px 9px}
+#right .mrow.on .mtext:not(:focus){box-shadow:inset 0 0 0 1px rgba(143,208,255,.55)}
+#right .mlist #pMarker{align-self:flex-start}
 #right .chk{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:9px;color:var(--muted)}
 #right .btns{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 #right .btns button,#right > button{font-size:.8rem}
@@ -208,6 +218,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
       <button id="tSelect" class="on" title="Select and move (V)">Select</button>
       <button id="tUniverse" title="Place universes (U)">+ Universe</button>
       <button id="tMulti" title="Place a multiverse (M)">+ Multiverse</button>
+      <button id="tMarker" title="Put a marker on a root, at any moment in its time (K)">+ Marker</button>
     </div>
     <button id="bFit" title="Fit everything on screen (F)">Fit</button>
   </div>
@@ -239,7 +250,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
 
 /* ======================= constants & helpers ======================= */
 const FORMAT = 'omniverse-map';
-const FORMAT_VERSION = 3;
+const FORMAT_VERSION = 4;   // 4: markers
 const AUTOSAVE_KEY = 'omniverse-map-autosave-v1';
 const TIERS = [
   {name:'Insignificant', r:7,  w:3.5},
@@ -303,7 +314,7 @@ function defaultSettings(){
 }
 function newDoc(){
   return { format:FORMAT, version:FORMAT_VERSION, name:'Untitled Omniverse', notes:'',
-           settings:defaultSettings(), multiverses:[], universes:[] };
+           settings:defaultSettings(), multiverses:[], universes:[], markers:[] };
 }
 function makeUniverse(o){
   return Object.assign({
@@ -376,6 +387,12 @@ function normalize(raw){
     seed: num(u.seed, Math.random()*1000)
   }));
   if (d.universes.some(u=>u.bx==null || u.by==null)) d.universes.forEach(u=>{ if (u.bx==null || u.by==null){ u.bx=null; u.by=null; } });
+  // markers: a short text pinned to one moment on one universe's root
+  const uIds = new Set(d.universes.map(u=>u.id));
+  d.markers = (Array.isArray(raw.markers) ? raw.markers : [])
+    .filter(k => k && typeof k === 'object' && uIds.has(String(k.universeId)))
+    .map(k => ({ id: fresh(k.id,'k'), universeId: String(k.universeId), t: Math.max(0, num(k.t, 0)),
+                 text: typeof k.text === 'string' ? k.text.slice(0, MARKER_MAX) : '' }));
   enforceInvariants(d);
   reconcileTimes(d);
   return d;
@@ -493,7 +510,16 @@ function reconcileTimes(d){
     for (const c of kids.get(u.id) || []) fix(c, u);
   };
   for (const u of d.universes) if (!u.parentId || !byId.has(u.parentId)) fix(u, null);
+  // a marker stays on its universe, between where it split off and its present
+  if (Array.isArray(d.markers)){
+    if (d.markers.some(k => !byId.has(k.universeId))) d.markers = d.markers.filter(k => byId.has(k.universeId));
+    for (const k of d.markers){
+      const u = byId.get(k.universeId), lo = u.parentId && byId.has(u.parentId) ? u.branchTime : 0;
+      k.t = Math.round(clamp(k.t, lo, u.endTime) * 1000) / 1000;
+    }
+  } else d.markers = [];
 }
+const MARKER_MAX = 120;
 function computeLayout(){
   reconcileTimes(doc);
   const S = doc.settings, scale = S.scale;
@@ -671,6 +697,33 @@ function sampleAt(info, t){
   return { t, th:a.th+(b.th-a.th)*k, ox:a.ox+(b.ox-a.ox)*k, oy:a.oy+(b.oy-a.oy)*k,
            x:a.x+(b.x-a.x)*k, y:a.y+(b.y-a.y)*k, col:mix(a.col,b.col,k) };
 }
+/* The moment on a root closest to point p (world coords). */
+function nearestT(info, p){
+  const sm = info.samples; let best = null;
+  for (let i=0; i<sm.length-1; i++){
+    const [d,k] = distSeg(p.x, p.y, sm[i].x, sm[i].y, sm[i+1].x, sm[i+1].y);
+    if (!best || d < best.d) best = {d, t: sm[i].t + (sm[i+1].t - sm[i].t)*k};
+  }
+  return best ? best.t : info.tb;
+}
+function addMarker(u, t){
+  const k = { id: uid('k'), universeId: u.id, t: Math.round(t*10)/10, text: 'New marker' };
+  doc.markers.push(k); commit();
+  select('u', u.id); focusMarker(k.id, true);
+  return k;
+}
+/* Shows a marker in the universe panel and puts the cursor in its text. */
+function focusMarker(id, selectText){
+  activeMarker = id;
+  const k = doc.markers.find(x => x.id === id); if (!k) return;
+  if (!isSel('u', k.universeId) || selection.length !== 1) select('u', k.universeId);
+  refreshProps(); requestDraw();
+  // wait until the click that got us here has finished, or it would take the focus straight back
+  setTimeout(() => {
+    const inp = document.querySelector(`#right [data-mk="${id}"] .mtext`);
+    if (inp){ inp.scrollIntoView({block:'nearest'}); inp.focus(); if (selectText) inp.select(); }
+  }, 0);
+}
 function descendants(u){
   const out = []; const stack = [...(L.kids.get(u.id)||[])];
   while (stack.length){ const c = stack.pop(); out.push(c); stack.push(...(L.kids.get(c.id)||[])); }
@@ -744,13 +797,16 @@ function mergeDoc(base, ours, theirs){
   d.settings = mergeObj(base.settings || {}, ours.settings || {}, theirs.settings || {});
   d.multiverses = mergeList(base.multiverses || [], ours.multiverses || [], theirs.multiverses || []);
   d.universes = mergeList(base.universes || [], ours.universes || [], theirs.universes || []);
+  d.markers = mergeList(base.markers || [], ours.markers || [], theirs.markers || []);
   return normalize(d);                           // also fixes links to things that were deleted
 }
 /* Puts a map on screen by updating the current objects in place, so an open panel keeps working. */
 function applyDoc(next){
   const patch = (cur, nx) => { for (const k of Object.keys(cur)) if (!(k in nx)) delete cur[k]; return Object.assign(cur, nx); };
   const byU = new Map(doc.universes.map(u => [u.id, u])), byM = new Map(doc.multiverses.map(m => [m.id, m]));
-  for (const k of Object.keys(next)) if (k !== 'settings' && k !== 'universes' && k !== 'multiverses') doc[k] = next[k];
+  const byK = new Map((doc.markers || []).map(k => [k.id, k]));
+  for (const k of Object.keys(next)) if (k !== 'settings' && k !== 'universes' && k !== 'multiverses' && k !== 'markers') doc[k] = next[k];
+  doc.markers = next.markers.map(k => byK.has(k.id) ? patch(byK.get(k.id), k) : k);
   patch(doc.settings, next.settings);
   doc.multiverses = next.multiverses.map(m => byM.has(m.id) ? patch(byM.get(m.id), m) : m);
   doc.universes = next.universes.map(u => byU.has(u.id) ? patch(byU.get(u.id), u) : u);
@@ -898,6 +954,8 @@ function deleteUniverseRaw(u, withBranches, heir){
   const kids = L.kids.get(u.id) || [];
   if (kids.length){
     if (!heir || !kids.includes(heir)) heir = pickHeir(u);
+    // the heir takes over the deleted timeline up to where it used to split off, markers included
+    for (const k of doc.markers) if (k.universeId === u.id && k.t <= heir.branchTime) k.universeId = heir.id;
     heir.parentId = u.parentId || null;
     heir.branchTime = u.parentId ? u.branchTime : 0;
     if (!u.parentId && !u.multiverseId){ heir.x = u.x; heir.y = u.y; heir.bx = null; heir.by = null; }
@@ -1166,6 +1224,22 @@ function drawRoots(){
     const [tx,ty] = toScreen(info.tip.x, info.tip.y);
     lp.addCircle(tx, ty, Math.max(info.tip.w*z, 3) + 2);
   }
+  // markers: a small diamond on the root, drawn at the same size at any zoom
+  const marks = [];
+  for (const k of doc.markers){
+    const info = L.uni.get(k.universeId); if (!info) continue;
+    const sp = sampleAt(info, k.t), [x, y] = toScreen(sp.x, sp.y);
+    marks.push({k, info, x, y, th:sp.th});
+    lp.addCircle(x, y, 8);
+  }
+  for (const m of marks){
+    const hot = activeMarker === m.k.id || (hover && hover.part === 'marker' && hover.kid === m.k.id);
+    const col = mix(hexToRgb(m.info.u.color), [255,255,255], .55), r = hot ? 6.5 : 5;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y - r); ctx.lineTo(m.x + r, m.y); ctx.lineTo(m.x, m.y + r); ctx.lineTo(m.x - r, m.y); ctx.closePath();
+    ctx.fillStyle = '#070810'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = rgba(col, 1); ctx.stroke();
+    if (hot){ ctx.lineWidth = 1.2; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(m.x, m.y, r + 4, 0, Math.PI*2); ctx.stroke(); }
+  }
   for (const g of L.groups){
     const [ox,oy] = toScreen(g.origin.x, g.origin.y); lp.addCircle(ox, oy, 10);
     if (!g.mv) continue;
@@ -1188,6 +1262,13 @@ function drawRoots(){
       drawLabel(lp, labelOf(info.u), uniFont, rgba(mix(hexToRgb(info.u.color),[255,255,255],.35), 1), sx, sy, cands);
     }
   }
+  // marker text sits beside the root, on whichever side is clear
+  for (const m of marks){
+    if (!m.k.text) continue;
+    const cands = [];
+    for (const d of [10, 18, 30]) for (const a of [Math.PI/2, -Math.PI/2, Math.PI/3, -Math.PI/3, 2*Math.PI/3, -2*Math.PI/3]) cands.push(dirCand(m.th + a, d));
+    drawLabel(lp, m.k.text, markerFont, rgba(mix(hexToRgb(m.info.u.color), [255,255,255], .7), 1), m.x, m.y, cands);
+  }
   // ring times go last and only where nothing else is in the way
   ctx.font = ringFont; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const rl of ringLabels){
@@ -1199,6 +1280,8 @@ function drawRoots(){
   }
 }
 const ringFont = '10px "Segoe UI",system-ui,sans-serif';
+const markerFont = 'italic 600 11px "Segoe UI",system-ui,sans-serif';
+let activeMarker = null;     // the marker last clicked or added, shown highlighted
 let ringLabels = [];
 
 /* ---------- label placement: tries spots around each item and keeps the first that is clear ---------- */
@@ -1340,6 +1423,11 @@ function drawGhost(){
 function hitTest(p){
   const z = cam.z;
   if (view === 'root'){
+    for (const k of doc.markers){
+      const info = L.uni.get(k.universeId); if (!info) continue;
+      const sp = sampleAt(info, k.t);
+      if (Math.hypot(p.x - sp.x, p.y - sp.y) < 9/z) return {type:'u', id:k.universeId, part:'marker', kid:k.id, t:k.t, x:sp.x, y:sp.y};
+    }
     for (const g of L.groups){
       if (Math.hypot(p.x-g.origin.x, p.y-g.origin.y) < 14/z + 6)
         return g.mv ? {type:'m', id:g.mv.id, part:'origin'} : {type:'u', id:g.roots[0].id, part:'origin'};
@@ -1430,13 +1518,24 @@ canvas.addEventListener('pointerdown', e => {
     toast(`Placed ${m.name}.` + (keep ? '' : ' Use + Universe and click its centre to add universes to it.')); return;
   }
   if (tool === 'universe'){ placeUniverse(p); if (!(e.shiftKey || e.ctrlKey || e.metaKey)) setTool('select'); return; }
+  if (tool === 'marker'){
+    const h = hitTest(p);
+    if (!h || h.type !== 'u'){ toast(view === 'root' ? 'Click on a root to put a marker there.' : 'Click a bubble to put a marker on it.'); return; }
+    const info = L.uni.get(h.id);
+    const t = h.part === 'path' || h.part === 'marker' ? h.t : h.part === 'tip' ? info.te : h.part === 'origin' ? info.tb : (info.tb + info.te) / 2;
+    addMarker(U(h.id), t);
+    if (!(e.shiftKey || e.ctrlKey || e.metaKey)) setTool('select');
+    return;
+  }
 
   const hit = hitTest(p);
   if (!hit){ drag = {kind:'pan', sx:e.clientX, sy:e.clientY, cx:cam.x, cy:cam.y, moved:false, clear:!e.shiftKey}; return; }
   if (e.shiftKey) select(hit.type, hit.id, true);
   else if (!isSel(hit.type, hit.id)) select(hit.type, hit.id);
   const base = {sx:e.clientX, sy:e.clientY, moved:false, id:hit.id, p0:p};
-  if (hit.type === 'm'){
+  if (hit.part === 'marker'){
+    activeMarker = hit.kid; drag = Object.assign(base, {kind:'marker', kid:hit.kid}); requestDraw();
+  } else if (hit.type === 'm'){
     const m = M(hit.id); drag = Object.assign(base, {kind:'mv', ox:m.x, oy:m.y});
   } else if (hit.part === 'origin'){
     const u = U(hit.id); drag = Object.assign(base, {kind:'origin', ox:u.x, oy:u.y});
@@ -1464,6 +1563,15 @@ canvas.addEventListener('pointermove', e => {
     else if (drag.kind === 'mv'){ const m = M(drag.id); m.x = Math.round(drag.ox + wdx); m.y = Math.round(drag.oy + wdy); }
     else if (drag.kind === 'origin'){ const u = U(drag.id); u.x = Math.round(drag.ox + wdx); u.y = Math.round(drag.oy + wdy); }
     else if (drag.kind === 'bubble'){ const u = U(drag.id); u.bx = Math.round(drag.ox + wdx); u.by = Math.round(drag.oy + wdy); }
+    else if (drag.kind === 'marker'){
+      const k = doc.markers.find(x => x.id === drag.kid), info = k && L.uni.get(k.universeId);
+      if (k && info){
+        k.t = Math.round(nearestT(info, p) * 10) / 10;
+        reconcileTimes(doc);
+        document.querySelectorAll(`#right [data-mk="${k.id}"] .mt`).forEach(i => i.value = fmt(k.t));
+        showTip(e, `<b>${esc(k.text || 'Marker')}</b><br>on ${esc(labelOf(U(k.universeId)))} at ${fmt(k.t)}`);
+      }
+    }
     else if (drag.kind === 'tip'){
       const u = U(drag.id), info = L.uni.get(u.id), o = info.g.origin;
       const t = Math.round(Math.hypot(p.x-o.x, p.y-o.y) / doc.settings.scale * 10) / 10;
@@ -1503,12 +1611,18 @@ canvas.addEventListener('pointermove', e => {
     requestDraw();
   } else if (tool === 'multiverse'){
     showTip(e, 'Place a new multiverse here');
+  } else if (tool === 'marker'){
+    if (hit && (hit.part === 'path' || hit.part === 'marker')){ ghost = {x:hit.x, y:hit.y}; showTip(e, `Put a marker on <b>${esc(labelOf(U(hit.id)))}</b><br>at ${fmt(Math.round(hit.t*10)/10)}`); }
+    else if (hit && hit.type === 'u') showTip(e, `Put a marker on <b>${esc(labelOf(U(hit.id)))}</b>`);
+    else showTip(e, view === 'root' ? 'Point at a root' : 'Point at a bubble');
+    requestDraw();
   } else {
-    if (hit && hit.type === 'u') showTip(e, universeTip(U(hit.id), hit.part === 'path' ? hit.t : null));
+    if (hit && hit.part === 'marker'){ const k = doc.markers.find(x => x.id === hit.kid); showTip(e, `<b>${esc(k.text || 'Marker')}</b><br>on ${esc(labelOf(U(k.universeId)))} at ${fmt(k.t)}<br><span style="color:var(--dim)">Drag along the root to move it</span>`); }
+    else if (hit && hit.type === 'u') showTip(e, universeTip(U(hit.id), hit.part === 'path' ? hit.t : null));
     else if (hit && hit.type === 'm'){ const m = M(hit.id), g = L.gByKey.get(m.id); showTip(e, `<b>${esc(m.name)}</b><br>${g.members.length} universe${g.members.length===1?'':'s'}`); }
     else showTip(e, null);
   }
-  canvas.style.cursor = tool !== 'select' ? 'crosshair' : hit ? (hit.part === 'tip' || hit.part === 'origin' || hit.part === 'bubble' || hit.type === 'm' ? 'move' : 'pointer') : 'grab';
+  canvas.style.cursor = tool !== 'select' ? 'crosshair' : hit ? (hit.part === 'tip' || hit.part === 'origin' || hit.part === 'bubble' || hit.part === 'marker' || hit.type === 'm' ? 'move' : 'pointer') : 'grab';
   if (prev !== now) requestDraw();
 });
 
@@ -1516,8 +1630,9 @@ canvas.addEventListener('pointerup', e => {
   if (!drag) return;
   if (drag.moved && view === 'bubble' && (drag.kind === 'bubble' || drag.kind === 'origin')) persistBubbles(drag.id);
   const d = drag; drag = null;
-  if (d.kind === 'pan'){ if (!d.moved && d.clear) select(null); return; }
+  if (d.kind === 'pan'){ if (!d.moved && d.clear){ activeMarker = null; select(null); } return; }
   if (d.moved){ commit(); refreshTree(); refreshProps(); showTip(e, null); }
+  if (d.kind === 'marker' && !d.moved) focusMarker(d.kid, false);
 });
 canvas.addEventListener('pointerleave', () => { if (!drag){ hover = null; ghost = null; showTip({}, null); requestDraw(); } });
 
@@ -1590,6 +1705,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'v') setTool('select');
   else if (k === 'u') setTool('universe');
   else if (k === 'm') setTool('multiverse');
+  else if (k === 'k') setTool('marker');
   else if (k === 'f') fit();
   else if (k === 'g'){ const ids = selection.filter(s=>s.type==='u').map(s=>s.id); if (ids.length){ const m = groupIntoNew(ids); commit(); select('m', m.id); } }
 });
@@ -1614,8 +1730,8 @@ function setView(v){
 }
 function setTool(t){
   tool = t;
-  $('#tSelect').classList.toggle('on', t==='select'); $('#tUniverse').classList.toggle('on', t==='universe'); $('#tMulti').classList.toggle('on', t==='multiverse');
-  ghost = null; canvas.style.cursor = t === 'select' ? 'default' : 'crosshair'; updateStatus(); requestDraw();
+  $('#tSelect').classList.toggle('on', t==='select'); $('#tUniverse').classList.toggle('on', t==='universe'); $('#tMulti').classList.toggle('on', t==='multiverse'); $('#tMarker').classList.toggle('on', t==='marker');
+  ghost = null; showTip({}, null); canvas.style.cursor = t === 'select' ? 'default' : 'crosshair'; updateStatus(); requestDraw();
 }
 function updateStatus(){
   const msgs = {
@@ -1625,7 +1741,8 @@ function updateStatus(){
     'universe': view === 'root'
       ? 'Click on a root to branch a new universe at that moment, click a multiverse centre for a new root, or click empty space for a standalone universe.'
       : 'Click a bubble to branch from it, click inside a multiverse to add to it, or click empty space for a standalone universe.',
-    'multiverse': 'Click anywhere to place a new multiverse.'
+    'multiverse': 'Click anywhere to place a new multiverse.',
+    'marker': view === 'root' ? 'Click anywhere on a root to put a marker at that moment.' : 'Click a bubble to put a marker on that universe (switch to Root view to choose the exact moment).'
   };
   if (tool !== 'select') msgs[tool] += ' Hold Shift or Ctrl to keep placing.';
   $('#status').textContent = msgs[tool] + '  (Scroll to zoom, right-drag or Space-drag to pan.)';
@@ -1750,7 +1867,7 @@ function propsOmni(el){
     <div class="help">
       <b style="color:var(--text)">Root view</b> shows every universe as a root growing out of its multiverse's origin (the big bang). The further from the centre, the later in time. Where a root splits, a new universe was born, and the end of each root is that universe's present.<br><br>
       <b style="color:var(--text)">Canopy view</b> looks at the same roots head-on, so each universe is a circle inside its multiverse.<br><br>
-      <kbd>1</kbd>/<kbd>2</kbd> switch view · <kbd>V</kbd> select · <kbd>U</kbd> place universe · <kbd>M</kbd> place multiverse · <kbd>F</kbd> fit · <kbd>G</kbd> group selected into a new multiverse · <kbd>Del</kbd> delete (<kbd>Shift</kbd>+<kbd>Del</kbd> also deletes branches) · <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> export · <kbd>Ctrl</kbd>+<kbd>O</kbd> import · <kbd>Ctrl</kbd>+<kbd>A</kbd> select all universes · scroll to zoom · right-drag or <kbd>Space</kbd>-drag to pan.<br><br>
+      <kbd>1</kbd>/<kbd>2</kbd> switch view · <kbd>V</kbd> select · <kbd>U</kbd> place universe · <kbd>M</kbd> place multiverse · <kbd>K</kbd> place marker · <kbd>F</kbd> fit · <kbd>G</kbd> group selected into a new multiverse · <kbd>Del</kbd> delete (<kbd>Shift</kbd>+<kbd>Del</kbd> also deletes branches) · <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> export · <kbd>Ctrl</kbd>+<kbd>O</kbd> import · <kbd>Ctrl</kbd>+<kbd>A</kbd> select all universes · scroll to zoom · right-drag or <kbd>Space</kbd>-drag to pan.<br><br>
       Changes save by themselves. Use <b style="color:var(--text)">Export</b> to keep a copy as a file, and <b style="color:var(--text)">Import</b> to bring one in.
     </div>`;
   bindFields(el, doc, {onInput:()=>updateButtons()});
@@ -1800,6 +1917,13 @@ function propsUniverse(el, u){
     ${sliderNum('Direction (degrees, 0 is straight up)', '', compassOf(u), -180, 180, 1, {id:'compass'})}
     ${sliderNum('Waviness', 'wave', u.wave || 0, 0, 25, 1)}
     <label>Notes<textarea data-k="notes">${esc(u.notes)}</textarea></label>
+    <div class="mlist"><div class="mhead">Markers</div>
+      ${doc.markers.filter(k => k.universeId === u.id).sort((a,b) => a.t - b.t).map(k => `<div class="mrow${k.id === activeMarker ? ' on' : ''}" data-mk="${esc(k.id)}">
+        <input class="mtext" value="${esc(k.text)}" maxlength="${MARKER_MAX}" placeholder="Marker text" title="What the marker says">
+        <input class="mt" type="number" step="0.1" value="${fmt(k.t)}" title="When (between ${fmt(info.tb)} and ${fmt(info.te)})">
+        <button class="mdel" title="Delete this marker">✕</button></div>`).join('')}
+      <button id="pMarker" title="Add a marker halfway along this universe (or use + Marker and click the root)">+ Marker</button>
+    </div>
     <div class="stat">Importance: <b>${info.rank}</b> (worked out from how long it and its branches have lasted)<br>Age: <b>${fmt(info.te - info.tb)}</b> since it split off<br>Branches: <b>${kids}</b> direct, <b>${sub.size-1}</b> total</div>
     <div class="btns">
       <button id="pBranch">+ Branch</button>
@@ -1838,6 +1962,19 @@ function propsUniverse(el, u){
   el.querySelector('#pParent').onchange = e => { setParent(u, e.target.value || null); commit(); refreshAll(); };
   el.querySelector('#pBranch').onclick = () => { const c = addBranch(u, info.tb + (info.te-info.tb)*0.6); commit(); select('u', c.id); };
   el.querySelector('#pFocus').onclick = () => focusOn('u', u.id);
+  // markers
+  el.querySelector('#pMarker').onclick = () => addMarker(u, (info.tb + info.te) / 2);
+  el.querySelectorAll('.mrow').forEach(row => {
+    const k = doc.markers.find(x => x.id === row.dataset.mk); if (!k) return;
+    const txt = row.querySelector('.mtext'), tm = row.querySelector('.mt');
+    txt.addEventListener('focus', () => { activeMarker = k.id; requestDraw(); });
+    txt.addEventListener('input', () => { k.text = txt.value.slice(0, MARKER_MAX); requestDraw(); updateButtons(); });
+    txt.addEventListener('change', () => commit());
+    txt.addEventListener('keydown', e => { if (e.key === 'Enter') txt.blur(); });
+    tm.addEventListener('input', () => { const v = Number(tm.value); if (tm.value === '' || !Number.isFinite(v)) return; k.t = v; reconcileTimes(doc); activeMarker = k.id; requestDraw(); });
+    tm.addEventListener('change', () => { reconcileTimes(doc); tm.value = fmt(k.t); commit(); });
+    row.querySelector('.mdel').onclick = () => { doc.markers = doc.markers.filter(x => x !== k); if (activeMarker === k.id) activeMarker = null; commit(); refreshProps(); requestDraw(); };
+  });
   const rb = el.querySelector('#pResetBubble'); if (rb) rb.onclick = () => { u.bx = null; u.by = null; commit(); refreshAll(); };
   el.querySelector('#pDel').onclick = () => confirmDeleteUniverse(u, false);
   const da = el.querySelector('#pDelAll'); if (da) da.onclick = () => confirmDeleteUniverse(u, true);
@@ -2126,7 +2263,7 @@ async function push(){
       toast('You were logged out, so this was not saved. Log in again and it will be saved.');
       return;
     }
-    if (error.code === 'bad_map' || error.code === 'too_large'){ cloud.retry = 0; setState(); toast(error.message); return; }
+    if (error.code === 'bad_map' || error.code === 'too_large' || error.code === 'old_editor'){ cloud.retry = 0; setState(); toast(error.message); return; }
     cloud.retry = Math.min((cloud.retry || 0) + 1, 6); setState();
     clearTimeout(cloud.timer); cloud.timer = setTimeout(push, 2000 * Math.pow(2, cloud.retry - 1));
     return;
@@ -2333,6 +2470,7 @@ $('#vBubble').onclick = () => setView('bubble');
 $('#tSelect').onclick = () => setTool('select');
 $('#tUniverse').onclick = () => setTool('universe');
 $('#tMulti').onclick = () => setTool('multiverse');
+$('#tMarker').onclick = () => setTool('marker');
 $('#bFit').onclick = fit;
 window.addEventListener('beforeunload', e => {
   const unsaved = cloud.on && cloud.pending && cloud.editor && !cloud.leaving;

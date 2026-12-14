@@ -186,6 +186,11 @@ case 'save':
     if (!$lock || !flock($lock, LOCK_EX)) fail('The server could not lock the map for saving.', 500);
     $cur = readStored($DATA . '/map.php');
     $curV = $cur ? (int)$cur['version'] : 0;
+    // An editor page left open from before an update would drop anything it doesn't know about, so it has to refresh first.
+    if ($cur && (int)($cur['data']['version'] ?? 0) > (int)($data['version'] ?? 0)) {
+        flock($lock, LOCK_UN);
+        fail('A newer version of the editor is out. Refresh the page to keep editing (your changes are kept).', 409, 'old_editor');
+    }
     if ($base !== -1 && $base !== $curV) {
         flock($lock, LOCK_UN);
         out(['ok' => false, 'version' => $curV, 'updated_at' => $cur['updated_at'] ?? null, 'updated_by' => $cur['updated_by'] ?? null]);
