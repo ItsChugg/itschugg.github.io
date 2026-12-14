@@ -107,6 +107,11 @@ footer #zoom::before{content:"Zoom ";color:var(--dim)}
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);padding:3px 6px;color:#fff;font:.8rem var(--font);text-align:right}
 #right .sn input:disabled{opacity:.4}
 #right .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#right details.exp{margin-top:12px;border-top:1px solid rgba(255,255,255,.12);padding-top:10px}
+#right details.exp > summary{cursor:pointer;list-style:none;font:600 .72rem var(--font);text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin-bottom:10px;user-select:none}
+#right details.exp > summary::-webkit-details-marker{display:none}
+#right details.exp > summary::before{content:"\25B8";display:inline-block;margin-right:6px;transition:transform .15s}
+#right details.exp[open] > summary::before{transform:rotate(90deg)}
 #right .chk{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:9px;color:var(--muted)}
 #right .btns{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 #right .btns button,#right > button{font-size:.8rem}
@@ -294,7 +299,7 @@ function distSeg(px,py,ax,ay,bx,by){
 /* ======================= document model ======================= */
 function defaultSettings(){
   return { present:13.8, scale:22, thickness:1, spacing:28,
-           labels:true, rings:true, stars:true };
+           labels:true, stars:true };
 }
 function newDoc(){
   return { format:FORMAT, version:FORMAT_VERSION, name:'Untitled Omniverse', notes:'',
@@ -318,7 +323,7 @@ function makeMultiverse(o){
   const names = new Set(doc.multiverses.map(m=>m.name));
   let n = doc.multiverses.length + 1; while (names.has('Multiverse '+n)) n++;
   return Object.assign({ id:uid('m'), name:'Multiverse '+n,
-    color:PALETTE[(doc.multiverses.length*5+2) % PALETTE.length], x:0, y:0, rotation:0, notes:'' }, o);
+    color:PALETTE[(doc.multiverses.length*5+2) % PALETTE.length], x:0, y:0, rotation:0, notes:'', rings:false, ringGap:1 }, o);
 }
 
 /* Cleans up anything loaded from a file so the rest of the program can trust it. */
@@ -334,7 +339,7 @@ function normalize(raw){
     scale: clamp(num(s.scale, ds.scale), 1, 400),
     thickness: clamp(num(s.thickness, ds.thickness), 0.2, 4),
     spacing: clamp(num(s.spacing, ds.spacing), 0, 120),
-    labels: !!s.labels, rings: !!s.rings, stars: !!s.stars
+    labels: !!s.labels, stars: !!s.stars
   };
   // files from version 1 had one global waviness setting; carry it over to each universe
   const oldWave = raw.settings && raw.settings.organic && !(num(raw.version,1) >= 2) ? clamp(num(raw.settings.wobble, 7), 0, 40) : 0;
@@ -346,7 +351,9 @@ function normalize(raw){
     name: typeof m.name==='string' ? m.name : 'Multiverse '+(i+1),
     color: /^#[0-9a-fA-F]{6}$/.test(m.color) ? m.color : PALETTE[i%PALETTE.length],
     x: num(m.x,0), y: num(m.y,0), rotation: num(m.rotation,0),
-    notes: typeof m.notes==='string' ? m.notes : ''
+    notes: typeof m.notes==='string' ? m.notes : '',
+    rings: !!m.rings,                                   // time rings are off unless turned on for this multiverse
+    ringGap: clamp(num(m.ringGap, 1), 0.01, 1e6)        // time between rings
   }));
   const mvIds = new Set(d.multiverses.map(m=>m.id));
   const us = Array.isArray(raw.universes) ? raw.universes : [];
@@ -1086,13 +1093,19 @@ function drawRoots(){
   const S = doc.settings, z = cam.z;
   setWorld();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  if (S.rings){
-    const pxStep = 70/z, step = niceStep(pxStep / S.scale);
-    ctx.lineWidth = 1/z;
-    for (const g of L.groups){
-      if (!g.mv || g.maxT <= 0) continue;
-      ctx.strokeStyle = rgba(hexToRgb(g.mv.color), 0.07);
-      for (let t=step; t<=g.maxT+1e-6; t+=step){ ctx.beginPath(); ctx.arc(g.origin.x, g.origin.y, t*S.scale, 0, Math.PI*2); ctx.stroke(); }
+  // time rings, for multiverses that have them turned on: one every ringGap of time
+  ringLabels = [];
+  ctx.lineWidth = 1/z;
+  for (const g of L.groups){
+    if (!g.mv || !g.mv.rings || g.maxT <= 0) continue;
+    const gap = g.mv.ringGap, px = gap * S.scale * z;
+    const every = px >= 6 ? 1 : Math.ceil(6 / px);          // when zoomed far out, skip rings so they don't blur together
+    const label = px * every >= 26;
+    ctx.strokeStyle = rgba(hexToRgb(g.mv.color), 0.16);
+    for (let k = every; k * gap <= g.maxT + 1e-6 && k < 5000; k += every){
+      const r = k * gap * S.scale;
+      ctx.beginPath(); ctx.arc(g.origin.x, g.origin.y, r, 0, Math.PI*2); ctx.stroke();
+      if (label) ringLabels.push({x:g.origin.x, y:g.origin.y - r, t:fmt(Math.round(k * gap * 1000) / 1000), col:g.mv.color});
     }
   }
   const infos = [...L.uni.values()].sort((a,b)=>b.depth-a.depth);
@@ -1147,7 +1160,18 @@ function drawRoots(){
       drawLabel(lp, labelOf(info.u), uniFont, rgba(mix(hexToRgb(info.u.color),[255,255,255],.35), 1), sx, sy, cands);
     }
   }
+  // ring times go last and only where nothing else is in the way
+  ctx.font = ringFont; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const rl of ringLabels){
+    const [x, y] = toScreen(rl.x, rl.y), w = ctx.measureText(rl.t).width + 6;
+    if (lp.hits(x - w/2, y - 7, x + w/2, y + 7)) continue;
+    lp.addRect(x - w/2, y - 7, x + w/2, y + 7);
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,5,10,0.9)'; ctx.strokeText(rl.t, x, y);
+    ctx.fillStyle = rgba(mix(hexToRgb(rl.col), [255,255,255], .45), .75); ctx.fillText(rl.t, x, y);
+  }
 }
+const ringFont = '10px "Segoe UI",system-ui,sans-serif';
+let ringLabels = [];
 
 /* ---------- label placement: tries spots around each item and keeps the first that is clear ---------- */
 const uniFont = '11px "Segoe UI",system-ui,sans-serif';
@@ -1365,10 +1389,11 @@ canvas.addEventListener('pointerdown', e => {
   }
   if (e.button !== 0) return;
   if (tool === 'multiverse'){
-    const m = addMultiverse(p); commit(); select('m', m.id); setTool('select');
-    toast(`Placed ${m.name}. Use + Universe and click its centre to add universes to it.`); return;
+    const keep = e.shiftKey || e.ctrlKey || e.metaKey;       // hold Shift or Ctrl to place several
+    const m = addMultiverse(p); commit(); computeLayout(); select('m', m.id); if (!keep) setTool('select');
+    toast(`Placed ${m.name}.` + (keep ? '' : ' Use + Universe and click its centre to add universes to it.')); return;
   }
-  if (tool === 'universe'){ placeUniverse(p); return; }
+  if (tool === 'universe'){ placeUniverse(p); if (!(e.shiftKey || e.ctrlKey || e.metaKey)) setTool('select'); return; }
 
   const hit = hitTest(p);
   if (!hit){ drag = {kind:'pan', sx:e.clientX, sy:e.clientY, cx:cam.x, cy:cam.y, moved:false, clear:!e.shiftKey}; return; }
@@ -1566,6 +1591,7 @@ function updateStatus(){
       : 'Click a bubble to branch from it, click inside a multiverse to add to it, or click empty space for a standalone universe.',
     'multiverse': 'Click anywhere to place a new multiverse.'
   };
+  if (tool !== 'select') msgs[tool] += ' Hold Shift or Ctrl to keep placing.';
   $('#status').textContent = msgs[tool] + '  (Scroll to zoom, right-drag or Space-drag to pan.)';
 }
 
@@ -1665,6 +1691,7 @@ function sliderNum(label, k, value, min, max, step, opts = {}){
     <input ${key} type="number" min="${min}" ${opts.noMax ? '' : `max="${max}"`} step="${step}" value="${fmt(value)}" ${dis}>
   </div></label>`;
 }
+let expOpen = false;   // keeps the Experimental section open or shut while the panel redraws
 function propsOmni(el){
   const S = doc.settings;
   el.innerHTML = `<h3>Omniverse</h3>
@@ -1672,15 +1699,16 @@ function propsOmni(el){
     <label>Notes<textarea data-k="notes">${esc(doc.notes)}</textarea></label>
     <div class="stat"><b>${doc.multiverses.length}</b> multiverses · <b>${doc.universes.length}</b> universes</div>
     <hr>
-    <label>Default present for new universes<input id="sPresent" type="number" step="0.1" min="0.1" value="${S.present}"></label>
-    ${sliderNum('Root length (zoom of time)', '', S.scale, 4, 80, 1, {id:'scale'})}
-    ${sliderNum('Line thickness', '', S.thickness, 0.2, 4, 0.1, {id:'thickness'})}
-    ${sliderNum('Bubble spacing (canopy view)', '', S.spacing, 0, 120, 1, {id:'spacing'})}
     <label class="chk"><input id="sLabels" type="checkbox" ${S.labels?'checked':''}> Show names</label>
-    <label class="chk"><input id="sRings" type="checkbox" ${S.rings?'checked':''}> Time rings (root view)</label>
     <label class="chk"><input id="sStars" type="checkbox" ${S.stars?'checked':''}> Starfield background</label>
     <div class="btns"><button id="bResetBubbles" title="Put every bubble back in its automatic spot">Reset canopy layout</button>
       <button id="bArrangeAll" title="Spread every root out evenly again">Auto-arrange all roots</button></div>
+    <details id="exp" class="exp" ${expOpen ? 'open' : ''}><summary>Experimental</summary>
+      <label>Default present for new universes<input id="sPresent" type="number" step="0.1" min="0.1" value="${S.present}"></label>
+      ${sliderNum('Root length (zoom of time)', '', S.scale, 4, 80, 1, {id:'scale'})}
+      ${sliderNum('Line thickness', '', S.thickness, 0.2, 4, 0.1, {id:'thickness'})}
+      ${sliderNum('Bubble spacing (canopy view)', '', S.spacing, 0, 120, 1, {id:'spacing'})}
+    </details>
     <hr>
     <div class="help">
       <b style="color:var(--text)">Root view</b> shows every universe as a root growing out of its multiverse's origin (the big bang). The further from the centre, the later in time. Where a root splits, a new universe was born, and the end of each root is that universe's present.<br><br>
@@ -1704,7 +1732,8 @@ function propsOmni(el){
       inp.addEventListener('change', () => { inp.value = fmt(S[k]); commit(); });
     });
   }
-  for (const [id,k] of [['sLabels','labels'],['sRings','rings'],['sStars','stars']]) set(id,k,i=>i.checked);
+  el.querySelector('#exp summary').addEventListener('click', () => { expOpen = !el.querySelector('#exp').open; });
+  for (const [id,k] of [['sLabels','labels'],['sStars','stars']]) set(id,k,i=>i.checked);
   el.querySelector('#bResetBubbles').onclick = () => { doc.universes.forEach(u=>{u.bx=null; u.by=null;}); commit(); refreshAll(); toast('Canopy layout reset.'); };
   el.querySelector('#bArrangeAll').onclick = () => { autoArrange(null); commit(); refreshAll(); toast('Roots spread out evenly. Press Ctrl+Z to undo.'); };
 }
@@ -1782,6 +1811,8 @@ function propsMultiverse(el, m){
     <label>Name<input data-k="name" value="${esc(m.name)}"></label>
     <label>Colour<input data-k="color" type="color" value="${m.color}"></label>
     ${sliderNum('Rotate roots (degrees)', 'rotation', ((m.rotation%360)+360)%360, 0, 360, 1)}
+    <label class="chk"><input data-k="rings" type="checkbox" ${m.rings?'checked':''}> Time rings (root view)</label>
+    ${sliderNum('Time between rings', 'ringGap', m.ringGap, 0.1, 10, 0.1, {noMax:true})}
     <label>Notes<textarea data-k="notes">${esc(m.notes)}</textarea></label>
     <div class="stat"><b>${g.members.length}</b> universes, <b>${g.roots.length}</b> starting at the origin</div>
     <div class="btns">
@@ -1793,7 +1824,7 @@ function propsMultiverse(el, m){
       <button id="pDel" class="danger" title="Remove the multiverse but keep its universes as standalone ones">Delete (keep universes)</button>
       <button id="pDelAll" class="danger">Delete with universes</button>
     </div>`;
-  bindFields(el, m);
+  bindFields(el, m, { fix: { ringGap: v => clamp(v, 0.01, 1e6) } });
   el.querySelector('#pAdd').onclick = () => { const u = addRoot(m); commit(); select('u', u.id); };
   el.querySelector('#pFocus').onclick = () => focusOn('m', m.id);
   el.querySelector('#pArrange').onclick = () => { autoArrange(m.id); commit(); refreshAll(); toast('Roots spread out evenly. Press Ctrl+Z to undo.'); };
