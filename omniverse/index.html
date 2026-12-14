@@ -299,7 +299,7 @@ function distSeg(px,py,ax,ay,bx,by){
 /* ======================= document model ======================= */
 function defaultSettings(){
   return { present:13.8, scale:22, thickness:1, spacing:28,
-           labels:true, stars:true };
+           labels:true, stars:true, enclose:true };
 }
 function newDoc(){
   return { format:FORMAT, version:FORMAT_VERSION, name:'Untitled Omniverse', notes:'',
@@ -339,7 +339,7 @@ function normalize(raw){
     scale: clamp(num(s.scale, ds.scale), 1, 400),
     thickness: clamp(num(s.thickness, ds.thickness), 0.2, 4),
     spacing: clamp(num(s.spacing, ds.spacing), 0, 120),
-    labels: !!s.labels, stars: !!s.stars
+    labels: !!s.labels, stars: !!s.stars, enclose: !!s.enclose
   };
   // files from version 1 had one global waviness setting; carry it over to each universe
   const oldWave = raw.settings && raw.settings.organic && !(num(raw.version,1) >= 2) ? clamp(num(raw.settings.wobble, 7), 0, 40) : 0;
@@ -604,6 +604,13 @@ function computeLayout(){
     for (const c of kids.get(u.id)) build(c, info);
   }
   for (const g of groups) for (const r of g.roots) build(r, null);
+  // root view boundary: a circle around everything in the multiverse
+  for (const g of groups){
+    let R = 0;
+    for (const id of g.members){ const info = uni.get(id);
+      for (const sm of info.samples) R = Math.max(R, Math.hypot(sm.x - g.origin.x, sm.y - g.origin.y) + sm.w/2); }
+    g.rootR = Math.max(60, R + 40);
+  }
 
   // canopy view positions ("head-on" view of each thread's present moment)
   for (const g of groups){
@@ -1019,6 +1026,7 @@ function fit(){
   for (const g of L.groups){
     add(g.origin.x, g.origin.y, 40);
     if (view === 'bubble'){ if (g.mv) add(g.origin.x, g.origin.y, g.encR + 30); }
+    else if (g.mv && doc.settings.enclose) add(g.origin.x, g.origin.y, g.rootR + 30);
     for (const id of g.members){
       const info = L.uni.get(id);
       if (view === 'bubble') add(info.bubble.x, info.bubble.y, 30);
@@ -1097,6 +1105,17 @@ function drawRoots(){
   const S = doc.settings, z = cam.z;
   setWorld();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // multiverse boundaries, like the ones in canopy view
+  if (S.enclose){
+    for (const g of L.groups){
+      if (!g.mv) continue;
+      const col = hexToRgb(g.mv.color), sel = isSel('m', g.mv.id), hov = hover && hover.type==='m' && hover.id===g.mv.id;
+      ctx.fillStyle = rgba(col, sel ? 0.07 : 0.035);
+      ctx.beginPath(); ctx.arc(g.origin.x, g.origin.y, g.rootR, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = rgba(col, sel ? 0.95 : hov ? 0.7 : 0.45); ctx.lineWidth = (sel ? 2.5 : 1.4)/z;
+      ctx.stroke();
+    }
+  }
   // time rings, for multiverses that have them turned on: one every ringGap of time
   ringLabels = [];
   ctx.lineWidth = 1/z;
@@ -1150,9 +1169,14 @@ function drawRoots(){
   for (const g of L.groups){
     const [ox,oy] = toScreen(g.origin.x, g.origin.y); lp.addCircle(ox, oy, 10);
     if (!g.mv) continue;
-    const [sx,sy] = toScreen(g.origin.x, g.origin.y - g.maxT*S.scale);
-    const y = Math.min(sy - 26, oy - 26);
-    drawLabel(lp, g.mv.name, mvFont, rgba(mix(hexToRgb(g.mv.color),[255,255,255],.3), .97), sx, y, [{dx:0, dy:0, fixed:true}]);
+    if (S.enclose){
+      const [sx,sy] = toScreen(g.origin.x, g.origin.y - g.rootR);
+      drawLabel(lp, g.mv.name, mvFont, rgba(mix(hexToRgb(g.mv.color),[255,255,255],.3), .97), sx, sy - 6, [{dx:0, dy:0, h:'center', v:'bottom', fixed:true}]);
+    } else {
+      const [sx,sy] = toScreen(g.origin.x, g.origin.y - g.maxT*S.scale);
+      const y = Math.min(sy - 26, oy - 26);
+      drawLabel(lp, g.mv.name, mvFont, rgba(mix(hexToRgb(g.mv.color),[255,255,255],.3), .97), sx, y, [{dx:0, dy:0, fixed:true}]);
+    }
   }
   if (S.labels){
     for (const info of infos){
@@ -1334,8 +1358,16 @@ function hitTest(p){
         if (d < th && (!best || d < best.d)) best = {type:'u', id:info.u.id, part:'path', d, t:sm[i].t + (sm[i+1].t-sm[i].t)*k, x:0, y:0};
       }
     }
-    if (best){ const s = sampleAt(L.uni.get(best.id), best.t); best.x = s.x; best.y = s.y; }
-    return best;
+    if (best){ const s = sampleAt(L.uni.get(best.id), best.t); best.x = s.x; best.y = s.y; return best; }
+    // inside a multiverse's boundary: grab the whole multiverse
+    if (!doc.settings.enclose) return null;
+    let enc = null;
+    for (const g of L.groups){
+      if (!g.mv) continue;
+      const d = Math.hypot(p.x-g.origin.x, p.y-g.origin.y);
+      if (d < g.rootR && (!enc || g.rootR < enc.r)) enc = {type:'m', id:g.mv.id, part:'enclosure', r:g.rootR};
+    }
+    return enc;
   } else {
     let best = null;
     for (const info of L.uni.values()){
@@ -1588,7 +1620,7 @@ function setTool(t){
 function updateStatus(){
   const msgs = {
     'select': view === 'root'
-      ? 'Click to select. Drag a multiverse centre to move it. Drag the tip of a root out or in to change its present, and side to side to turn it (hold Shift to keep its direction). Shift-click to select several.'
+      ? 'Click to select. Drag a multiverse centre (or inside its boundary) to move it. Drag the tip of a root out or in to change its present, and side to side to turn it (hold Shift to keep its direction). Shift-click to select several.'
       : 'Click to select. Drag bubbles to arrange them, or drag inside a multiverse to move the whole thing. Shift-click to select several.',
     'universe': view === 'root'
       ? 'Click on a root to branch a new universe at that moment, click a multiverse centre for a new root, or click empty space for a standalone universe.'
@@ -1704,6 +1736,7 @@ function propsOmni(el){
     <div class="stat"><b>${doc.multiverses.length}</b> multiverses · <b>${doc.universes.length}</b> universes</div>
     <hr>
     <label class="chk"><input id="sLabels" type="checkbox" ${S.labels?'checked':''}> Show names</label>
+    <label class="chk"><input id="sEnclose" type="checkbox" ${S.enclose?'checked':''}> Multiverse boundaries (root view)</label>
     <label class="chk"><input id="sStars" type="checkbox" ${S.stars?'checked':''}> Starfield background</label>
     <div class="btns"><button id="bResetBubbles" title="Put every bubble back in its automatic spot">Reset canopy layout</button>
       <button id="bArrangeAll" title="Spread every root out evenly again">Auto-arrange all roots</button></div>
@@ -1737,7 +1770,7 @@ function propsOmni(el){
     });
   }
   el.querySelector('#exp summary').addEventListener('click', () => { expOpen = !el.querySelector('#exp').open; });
-  for (const [id,k] of [['sLabels','labels'],['sStars','stars']]) set(id,k,i=>i.checked);
+  for (const [id,k] of [['sLabels','labels'],['sEnclose','enclose'],['sStars','stars']]) set(id,k,i=>i.checked);
   el.querySelector('#bResetBubbles').onclick = () => { doc.universes.forEach(u=>{u.bx=null; u.by=null;}); commit(); refreshAll(); toast('Canopy layout reset.'); };
   el.querySelector('#bArrangeAll').onclick = () => { autoArrange(null); commit(); refreshAll(); toast('Roots spread out evenly. Press Ctrl+Z to undo.'); };
 }
