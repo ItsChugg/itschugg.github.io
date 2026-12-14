@@ -114,12 +114,14 @@ footer #zoom::before{content:"Zoom ";color:var(--dim)}
 #right details.exp[open] > summary::before{transform:rotate(90deg)}
 #right .mlist{display:flex;flex-direction:column;gap:6px;margin:2px 0 12px}
 #right .mhead{font-size:.82rem;color:var(--muted)}
-#right .mrow{display:flex;gap:6px;align-items:center}
+#right .mrow{display:flex;flex-direction:column;gap:5px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.07)}
+#right .msub{display:flex;gap:6px;align-items:center;font-size:.75rem;color:var(--dim)}
+#right .mrow .msize{width:52px;flex:none}
 #right .mrow input{background:rgba(255,255,255,.08);border:none;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);padding:6px 9px;color:#fff;font:.8rem var(--font)}
 #right .mrow input:focus{outline:none;box-shadow:inset 0 0 0 1px var(--accent)}
 #right .mrow .mtext{flex:1;min-width:0}
 #right .mrow .mt{width:64px;flex:none}
-#right .mrow .mdel{flex:none;padding:4px 9px}
+#right .mrow .mdel{flex:none;padding:4px 9px;margin-left:auto}
 #right .mrow.on .mtext:not(:focus){box-shadow:inset 0 0 0 1px rgba(143,208,255,.55)}
 #right .mlist #pMarker{align-self:flex-start}
 #right .chk{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:9px;color:var(--muted)}
@@ -250,7 +252,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
 
 /* ======================= constants & helpers ======================= */
 const FORMAT = 'omniverse-map';
-const FORMAT_VERSION = 4;   // 4: markers
+const FORMAT_VERSION = 5;   // 4: markers, 5: marker text size
 const AUTOSAVE_KEY = 'omniverse-map-autosave-v1';
 const TIERS = [
   {name:'Insignificant', r:7,  w:3.5},
@@ -392,7 +394,8 @@ function normalize(raw){
   d.markers = (Array.isArray(raw.markers) ? raw.markers : [])
     .filter(k => k && typeof k === 'object' && uIds.has(String(k.universeId)))
     .map(k => ({ id: fresh(k.id,'k'), universeId: String(k.universeId), t: Math.max(0, num(k.t, 0)),
-                 text: typeof k.text === 'string' ? k.text.slice(0, MARKER_MAX) : '' }));
+                 text: typeof k.text === 'string' ? k.text.slice(0, MARKER_MAX) : '',
+                 size: clamp(Math.round(num(k.size, MARKER_SIZE)), 8, 48) }));
   enforceInvariants(d);
   reconcileTimes(d);
   return d;
@@ -519,7 +522,7 @@ function reconcileTimes(d){
     }
   } else d.markers = [];
 }
-const MARKER_MAX = 120;
+const MARKER_MAX = 120, MARKER_SIZE = 11;   // longest text, default text size (px)
 function computeLayout(){
   reconcileTimes(doc);
   const S = doc.settings, scale = S.scale;
@@ -707,7 +710,7 @@ function nearestT(info, p){
   return best ? best.t : info.tb;
 }
 function addMarker(u, t){
-  const k = { id: uid('k'), universeId: u.id, t: Math.round(t*10)/10, text: 'New marker' };
+  const k = { id: uid('k'), universeId: u.id, t: Math.round(t*10)/10, text: 'New marker', size: MARKER_SIZE };
   doc.markers.push(k); commit();
   select('u', u.id); focusMarker(k.id, true);
   return k;
@@ -1267,7 +1270,7 @@ function drawRoots(){
     if (!m.k.text) continue;
     const cands = [];
     for (const d of [10, 18, 30]) for (const a of [Math.PI/2, -Math.PI/2, Math.PI/3, -Math.PI/3, 2*Math.PI/3, -2*Math.PI/3]) cands.push(dirCand(m.th + a, d));
-    drawLabel(lp, m.k.text, markerFont, rgba(mix(hexToRgb(m.info.u.color), [255,255,255], .7), 1), m.x, m.y, cands);
+    drawLabel(lp, m.k.text, markerFont(m.k.size), rgba(mix(hexToRgb(m.info.u.color), [255,255,255], .7), 1), m.x, m.y, cands);
   }
   // ring times go last and only where nothing else is in the way
   ctx.font = ringFont; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1280,7 +1283,7 @@ function drawRoots(){
   }
 }
 const ringFont = '10px "Segoe UI",system-ui,sans-serif';
-const markerFont = 'italic 600 11px "Segoe UI",system-ui,sans-serif';
+const markerFont = size => `italic 600 ${size || MARKER_SIZE}px "Segoe UI",system-ui,sans-serif`;
 let activeMarker = null;     // the marker last clicked or added, shown highlighted
 let ringLabels = [];
 
@@ -1333,7 +1336,8 @@ function dirCand(a, d){
 }
 function drawLabel(lp, text, font, color, ax, ay, cands){
   ctx.font = font;
-  const w = ctx.measureText(text).width, h = font === mvFont ? 18 : 13, pad = 2;
+  const px = Number((/(\d+)px/.exec(font) || [0, 11])[1]);
+  const w = ctx.measureText(text).width, h = font === mvFont ? 18 : Math.max(13, Math.round(px * 1.2)), pad = 2;
   const rectFor = c => {
     const h0 = c.h || 'center', v0 = c.v || 'middle';
     const x = ax + c.dx, y = ay + c.dy;
@@ -1920,8 +1924,9 @@ function propsUniverse(el, u){
     <div class="mlist"><div class="mhead">Markers</div>
       ${doc.markers.filter(k => k.universeId === u.id).sort((a,b) => a.t - b.t).map(k => `<div class="mrow${k.id === activeMarker ? ' on' : ''}" data-mk="${esc(k.id)}">
         <input class="mtext" value="${esc(k.text)}" maxlength="${MARKER_MAX}" placeholder="Marker text" title="What the marker says">
-        <input class="mt" type="number" step="0.1" value="${fmt(k.t)}" title="When (between ${fmt(info.tb)} and ${fmt(info.te)})">
-        <button class="mdel" title="Delete this marker">✕</button></div>`).join('')}
+        <div class="msub"><span>At</span><input class="mt" type="number" step="0.1" value="${fmt(k.t)}" title="When (between ${fmt(info.tb)} and ${fmt(info.te)})">
+        <span>Size</span><input class="msize" type="number" step="1" min="8" max="48" value="${k.size}" title="Text size, 8 to 48">
+        <button class="mdel" title="Delete this marker">✕</button></div></div>`).join('')}
       <button id="pMarker" title="Add a marker halfway along this universe (or use + Marker and click the root)">+ Marker</button>
     </div>
     <div class="stat">Importance: <b>${info.rank}</b> (worked out from how long it and its branches have lasted)<br>Age: <b>${fmt(info.te - info.tb)}</b> since it split off<br>Branches: <b>${kids}</b> direct, <b>${sub.size-1}</b> total</div>
@@ -1966,7 +1971,9 @@ function propsUniverse(el, u){
   el.querySelector('#pMarker').onclick = () => addMarker(u, (info.tb + info.te) / 2);
   el.querySelectorAll('.mrow').forEach(row => {
     const k = doc.markers.find(x => x.id === row.dataset.mk); if (!k) return;
-    const txt = row.querySelector('.mtext'), tm = row.querySelector('.mt');
+    const txt = row.querySelector('.mtext'), tm = row.querySelector('.mt'), sz = row.querySelector('.msize');
+    sz.addEventListener('input', () => { const v = Number(sz.value); if (sz.value === '' || !Number.isFinite(v)) return; k.size = clamp(Math.round(v), 8, 48); activeMarker = k.id; requestDraw(); });
+    sz.addEventListener('change', () => { sz.value = k.size; commit(); });
     txt.addEventListener('focus', () => { activeMarker = k.id; requestDraw(); });
     txt.addEventListener('input', () => { k.text = txt.value.slice(0, MARKER_MAX); requestDraw(); updateButtons(); });
     txt.addEventListener('change', () => commit());
