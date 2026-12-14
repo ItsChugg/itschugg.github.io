@@ -4,10 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Omniverse Map Editor</title>
-<link rel="icon" href="/assets/icons/favicon.png?v=2" type="image/png">
-<!-- Shared map settings (optional). Without config.js the editor saves to files and this browser only. -->
-<script src="config.js"></script>
-<script src="vendor/supabase.js"></script>
 <style>
 :root{
   --bg:#04050a; --panel:#0c0e17; --panel2:#131626; --line:#23283c;
@@ -99,10 +95,11 @@ footer #zoom{margin-left:auto}
 #cloud .cpill.view,#cloud .cpill.empty{color:var(--dim)}
 #cloud .cpill.viewEdited,#cloud .cpill.newer{color:#ffd58a;border-color:#6a5524;cursor:pointer}
 #cloud .who{display:flex;align-items:center;gap:6px;color:var(--text);font-size:12px}
-#cloud .who i{color:var(--dim);font-style:normal}
-#cloud .who img{width:22px;height:22px;border-radius:50%}
-#cloud button.discord{background:#5865f2;border-color:#5865f2;color:#fff}
-#cloud button.discord:hover{background:#4752c4}
+#cloud button.login{background:#22305a;border-color:var(--accent);color:#fff}
+#modal .lf{display:block;margin:0 0 10px;color:var(--dim);font-size:12px}
+#modal .lf input{display:block;width:100%;margin-top:4px;background:#090b13;border:1px solid var(--line);border-radius:5px;padding:7px 8px}
+#modal .lerr{color:#ffb0b0;margin:0 0 10px}
+#modal #mOk:not(.danger){background:#22305a;border-color:var(--accent);color:#fff}
 #modal .hlist{max-height:55vh;overflow-y:auto;margin:0 -4px}
 #modal .hrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px}
 #modal .hrow i{color:var(--dim)}
@@ -1739,23 +1736,35 @@ function exportPng(){
   canvas.toBlob(b => { if (b) download(fileBase() + (view === 'root' ? '-roots' : '-bubbles') + '.png', b); }, 'image/png');
 }
 
-/* ======================= shared map (Supabase + Discord login) =======================
-   Turned on by config.js next to this page (window.OMNIVERSE_CLOUD = {url, key}).
-   Without it the editor works on its own, saving to files and this browser only. */
-const CFG = window.OMNIVERSE_CLOUD || null;
-const MAP_ID = (CFG && CFG.map) || 'main';
-const DRAFT_KEY = 'omniverse-cloud-draft-v1';
+/* ======================= shared map (username + catchphrase) =======================
+   On itschu.gg/omniverse/ the page talks to api.php next to it, and everyone works on one
+   shared map: log in with a username and the catchphrase to see and save it. Opened as a
+   plain file, the editor works on its own with files and this browser. */
+const API = 'api.php';
+const DRAFT_KEY = 'omniverse-shared-draft-v1';
 const cloud = {
-  on: !!(CFG && CFG.url && CFG.key && window.supabase && window.supabase.createClient),
-  sb: null, user: null, editor: false,
+  on: false, user: null, editor: false, publicView: false,
   loaded: false,        // the shared map has been fetched at least once
+  locked: false,        // viewing needs a login and nobody is logged in
   version: 0,           // version of the shared map that the current edits started from
   updatedBy: '', updatedAt: null,
   pending: false,       // edits not yet saved to the shared map
-  sentSnap: '', saving: false, again: false, timer: 0, retry: 0,
+  saving: false, again: false, timer: 0, retry: 0,
   state: 'loading', busy: false, leaving: false, viewerWarned: false, newer: false
 };
 const PUSH_DELAY = 1200, POLL_MS = 15000;
+
+/* One call to api.php. Resolves {data} or {error:{code, message, status}}. */
+async function api(action, body, query){
+  const opts = { method: body ? 'POST' : 'GET', credentials: 'include', cache: 'no-store', headers: {} };
+  if (body){ opts.headers['Content-Type'] = 'application/json'; opts.headers['X-Omniverse'] = '1'; opts.body = JSON.stringify(body); }
+  try {
+    const r = await fetch(API + '?a=' + action + (query || ''), opts);
+    let j = null; try { j = await r.json(); } catch(e){}
+    if (!r.ok || !j) return { error: { code: (j && j.error) || 'http_' + r.status, message: (j && j.message) || 'The server answered ' + r.status + '.', status: r.status } };
+    return { data: j };
+  } catch (err){ return { error: { code: 'network', message: 'Could not reach the server.', status: 0 } }; }
+}
 
 function ago(t){
   if (!t) return '';
@@ -1764,10 +1773,6 @@ function ago(t){
   if (s < 3600) return Math.round(s/60) + ' min ago';
   if (s < 86400) return Math.round(s/3600) + ' h ago';
   return new Date(t).toLocaleDateString();
-}
-function userName(u){
-  const m = (u && u.user_metadata) || {};
-  return (m.custom_claims && m.custom_claims.global_name) || m.full_name || m.name || m.user_name || 'Signed in';
 }
 function busyUI(){ return !!drag || !$('#modal').hidden || (document.activeElement && document.activeElement.matches('input,textarea,select')); }
 
@@ -1779,27 +1784,23 @@ function renderCloud(){
   const label = {
     loading:'Loading shared map…', saved:'Saved', saving:'Saving…', unsaved:'Unsaved changes',
     offline:'Offline, retrying…', view:'View only', viewEdited:'View only, not saved', newer:'Newer version available',
-    empty:'Shared map is empty'
+    empty:'Shared map is empty', locked:'Log in to see the map'
   }[st] || st;
   const tip = cloud.updatedAt ? 'Last saved by ' + (cloud.updatedBy || 'someone') + ', ' + ago(cloud.updatedAt) + ' (version ' + cloud.version + ')' : '';
   const pill = `<button id="cPill" class="cpill ${st}" title="${esc(tip + (st==='newer' || st==='viewEdited' ? '\nClick to load the latest shared map.' : st==='offline' ? '\nClick to try again now.' : ''))}">${esc(label)}</button>`;
-  let acct;
-  if (!cloud.user){
-    acct = `<button id="cLogin" class="discord" title="Sign in with Discord to edit the shared map">Sign in with Discord</button>`;
-  } else {
-    const m = cloud.user.user_metadata || {};
-    const av = m.avatar_url ? `<img src="${esc(m.avatar_url)}" alt="" referrerpolicy="no-referrer">` : '';
-    acct = (cloud.editor ? `<button id="cHistory" title="See and restore earlier versions of the shared map">History</button>` : '') +
-      `<span class="who" title="${cloud.editor ? 'You can edit the shared map' : 'This Discord account is not on the editor list, so you can only view'}">${av}${esc(userName(cloud.user))}${cloud.editor ? '' : ' <i>(viewer)</i>'}</span>` +
-      `<button id="cLogout" title="Sign out">Sign out</button>`;
-  }
+  const acct = !cloud.user
+    ? `<button id="cLogin" class="login" title="Log in with your username and the catchphrase to edit the shared map">Log in</button>`
+    : `<button id="cHistory" title="See and restore earlier versions of the shared map">History</button>` +
+      `<span class="who" title="Logged in. Your changes save to the shared map.">${esc(cloud.user)}</span>` +
+      `<button id="cLogout" title="Log out">Log out</button>`;
   box.innerHTML = pill + acct;
   $('#cPill').onclick = () => {
     if (cloud.state === 'newer' || cloud.state === 'viewEdited') reloadShared();
+    else if (cloud.state === 'locked') logIn();
     else if (cloud.state === 'offline'){ cloud.loaded ? (cloud.pending && cloud.editor ? pushNow() : poll()) : cloudLoad(true); }
   };
-  if ($('#cLogin')) $('#cLogin').onclick = signIn;
-  if ($('#cLogout')) $('#cLogout').onclick = signOut;
+  if ($('#cLogin')) $('#cLogin').onclick = logIn;
+  if ($('#cLogout')) $('#cLogout').onclick = logOut;
   if ($('#cHistory')) $('#cHistory').onclick = showHistory;
   // Buttons whose meaning changes with the shared map
   $('#bSave').title = cloud.editor ? 'Save to the shared map now (Ctrl+S). Changes also save on their own.' : 'Download this map as a file (Ctrl+S)';
@@ -1809,7 +1810,8 @@ function renderCloud(){
   $('#bOpen').title = cloud.editor ? 'Open a map file and make it the shared map (Ctrl+O)' : 'Open a saved omniverse file (on this screen only) (Ctrl+O)';
 }
 function setState(){
-  if (!cloud.loaded) { if (cloud.state !== 'offline') cloud.state = 'loading'; }
+  if (cloud.locked) cloud.state = 'locked';
+  else if (!cloud.loaded) { if (cloud.state !== 'offline') cloud.state = 'loading'; }
   else if (cloud.editor){
     cloud.state = cloud.retry ? 'offline' : cloud.saving ? 'saving' : cloud.pending ? 'unsaved' : (cloud.version ? 'saved' : 'empty');
   } else {
@@ -1820,12 +1822,16 @@ function setState(){
 
 function saveDraft(){
   if (!cloud.editor) return;
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({map:MAP_ID, base:cloud.version, data:lastSnap, at:Date.now()})); } catch(e){}
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({user:cloud.user, base:cloud.version, data:lastSnap, at:Date.now()})); } catch(e){}
 }
 function clearDraft(){ try { localStorage.removeItem(DRAFT_KEY); } catch(e){} }
 function readDraft(){
-  try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.map === MAP_ID && typeof d.data === 'string' ? d : null; }
+  try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && typeof d.data === 'string' ? d : null; }
   catch(e){ return null; }
+}
+function blankScreen(){
+  doc = newDoc(); dirty = false; selection = [];
+  computeLayout(); resetHistory(); refreshAll(); cam = {x:0, y:0, z:1}; requestDraw();
 }
 
 /* Puts a map from the server on screen, keeping the camera where it is. */
@@ -1842,24 +1848,26 @@ function applyRemote(row, first){
 }
 
 async function cloudLoad(first){
-  cloud.state = 'loading'; renderCloud();
-  const { data, error } = await cloud.sb.from('omniverse_maps').select('data, version, updated_at, updated_by').eq('id', MAP_ID).maybeSingle();
+  if (!cloud.locked){ cloud.state = 'loading'; renderCloud(); }
+  const { data, error } = await api('map');
   if (error){
+    if (error.code === 'login_required'){
+      cloud.locked = true; cloud.loaded = false; blankScreen(); setState();
+      if (first) logIn();
+      return;
+    }
     console.warn('Could not load the shared map', error);
     cloud.state = 'offline'; renderCloud();
-    if (first) toast('Could not reach the shared map. Showing what this browser had. Retrying…');
-    setTimeout(() => { if (!cloud.loaded) cloudLoad(first); }, 10000);
+    if (first) toast('Could not reach the shared map. Retrying…');
+    setTimeout(() => { if (!cloud.loaded && !cloud.locked) cloudLoad(first); }, 10000);
     return;
   }
-  cloud.loaded = true;
-  if (data) applyRemote(data, first);
+  cloud.locked = false; cloud.loaded = true;
+  if (data.data) applyRemote(data, first);
   else {
     cloud.version = 0; cloud.updatedBy = ''; cloud.updatedAt = null;
-    if (first){
-      doc = newDoc(); dirty = false; selection = [];
-      computeLayout(); resetHistory(); refreshAll(); cam = {x:0, y:0, z:1}; requestDraw();
-      toast('The shared map is empty. An editor can press Open to upload a map file.');
-    }
+    blankScreen();
+    if (first) toast(cloud.editor ? 'The shared map is empty. Press Open to upload a map file.' : 'The shared map is empty.');
     setState();
   }
   if (cloud.editor) await offerDraft();
@@ -1874,7 +1882,7 @@ function cloudChanged(){
     clearTimeout(cloud.timer); cloud.timer = setTimeout(push, PUSH_DELAY);
   } else if (!cloud.viewerWarned){
     cloud.viewerWarned = true;
-    toast(cloud.user ? 'Your account can only view. These changes stay on this screen.' : 'View only. Sign in with Discord to save changes to the shared map.');
+    toast('View only. Log in to save changes to the shared map.');
   }
   setState();
 }
@@ -1887,23 +1895,22 @@ async function push(force){
   cloud.saving = true; cloud.again = false; setState();
   const snap = lastSnap;
   const payload = Object.assign({format:FORMAT, version:FORMAT_VERSION, savedAt:new Date().toISOString()}, JSON.parse(snap), {format:FORMAT, version:FORMAT_VERSION});
-  const { data, error } = await cloud.sb.rpc('omniverse_save', { p_map:MAP_ID, p_data:payload, p_base: force ? -1 : cloud.version });
+  const { data: r, error } = await api('save', { data: payload, base: force ? -1 : cloud.version });
   cloud.saving = false;
   if (error){
     console.warn('Save failed', error);
-    if (error.code === '42501'){
-      cloud.retry = 0; cloud.editor = false; setState();
-      toast('Saving was refused: this Discord account is not on the editor list. Your changes are still on screen; use Download to keep them.');
+    if (error.code === 'login_required'){
+      cloud.retry = 0; cloud.user = null; cloud.editor = false; setState();
+      toast('You were logged out, so this was not saved. Log in again and it will be saved.');
       return;
     }
+    if (error.code === 'bad_map' || error.code === 'too_large'){ cloud.retry = 0; setState(); toast(error.message); return; }
     cloud.retry = Math.min((cloud.retry || 0) + 1, 6); setState();
-    if (error.code === '22023' || error.code === '54000'){ cloud.retry = 0; setState(); toast(error.message); return; }
     clearTimeout(cloud.timer); cloud.timer = setTimeout(push, 2000 * Math.pow(2, cloud.retry - 1));
     return;
   }
   cloud.retry = 0;
-  const r = Array.isArray(data) ? data[0] : data;
-  if (!r || !r.ok){ setState(); await conflict(); return; }
+  if (!r.ok){ setState(); await conflict(); return; }
   cloud.version = r.version; cloud.updatedAt = r.updated_at; cloud.updatedBy = r.updated_by; cloud.newer = false;
   if (lastSnap === snap){ cloud.pending = false; dirty = false; clearDraft(); updateButtons(); }
   else saveDraft();
@@ -1915,8 +1922,8 @@ async function push(force){
 async function conflict(){
   if (cloud.busy) return; cloud.busy = true;
   try {
-    const { data } = await cloud.sb.from('omniverse_maps').select('data, version, updated_at, updated_by').eq('id', MAP_ID).maybeSingle();
-    if (!data) { cloud.busy = false; return push(true); }
+    const { data } = await api('map');
+    if (!data || !data.data){ cloud.busy = false; return push(true); }
     const keepMine = await ask('Someone else saved first',
       `<b>${esc(data.updated_by || 'Another editor')}</b> saved the shared map ${esc(ago(data.updated_at))}, while you were making changes.<br><br>` +
       `<b>Load theirs</b> shows their version. Yours is downloaded as a file first, so nothing is lost.<br>` +
@@ -1951,13 +1958,15 @@ async function offerDraft(){
 
 /* Checks now and then whether someone else saved a newer version. */
 async function poll(){
-  if (!cloud.on || document.hidden) return;
-  if (!cloud.loaded) return;
-  if (cloud.saving || cloud.busy) return;
-  const { data, error } = await cloud.sb.from('omniverse_maps').select('version, updated_at, updated_by').eq('id', MAP_ID).maybeSingle();
-  if (error){ if (!cloud.pending){ cloud.retry = 1; setState(); cloud.retry = 0; } return; }
+  if (!cloud.on || document.hidden || !cloud.loaded || cloud.saving || cloud.busy) return;
+  const { data, error } = await api('meta');
+  if (error){
+    if (error.code === 'login_required'){ cloud.user = null; cloud.editor = false; await cloudLoad(false); return; }
+    if (!cloud.pending){ cloud.retry = 1; setState(); cloud.retry = 0; }
+    return;
+  }
   if (cloud.state === 'offline' && !cloud.retry) setState();
-  const v = data ? data.version : 0;
+  const v = data.version || 0;
   if (v <= cloud.version) return;
   if (cloud.pending){
     if (cloud.editor) pushNow();           // the save notices the clash and asks
@@ -1965,8 +1974,8 @@ async function poll(){
     return;
   }
   if (busyUI()) return;                     // try again next time
-  const full = await cloud.sb.from('omniverse_maps').select('data, version, updated_at, updated_by').eq('id', MAP_ID).maybeSingle();
-  if (full.data && !cloud.pending && !busyUI()){
+  const full = await api('map');
+  if (full.data && full.data.data && !cloud.pending && !busyUI()){
     applyRemote(full.data, false);
     toast((full.data.updated_by || 'Someone') + ' saved changes. Showing the latest.');
   }
@@ -1976,51 +1985,69 @@ async function reloadShared(){
   cloud.pending = false; await cloudLoad(false);
 }
 
-async function signIn(){
-  cloud.leaving = true;
-  if (cloud.pending && cloud.editor) saveDraft();
-  const { error } = await cloud.sb.auth.signInWithOAuth({ provider:'discord', options:{ redirectTo: location.origin + location.pathname } });
-  if (error){ cloud.leaving = false; toast('Could not start Discord sign-in: ' + error.message); }
+/* The log in box: username and catchphrase. */
+async function logIn(){
+  if (cloud.busy || !$('#modal').hidden) return;
+  cloud.busy = true;
+  let msg = '';
+  try {
+    for (;;){
+      const p = ask('Log in to Omniverse',
+        (msg ? `<div class="lerr">${esc(msg)}</div>` : '') +
+        `<label class="lf">Username<input id="lUser" autocomplete="username" maxlength="40" spellcheck="false"></label>` +
+        `<label class="lf">Catchphrase<input id="lPhrase" type="password" autocomplete="current-password"></label>`,
+        'Log in', cloud.locked ? 'Not now' : 'Cancel');
+      const last = (() => { try { return localStorage.getItem('omniverse-last-user') || ''; } catch(e){ return ''; } })();
+      $('#lUser').value = last; (last ? $('#lPhrase') : $('#lUser')).focus();
+      $('#mOk').classList.remove('danger');
+      const go = await p;
+      $('#mOk').classList.add('danger');
+      const name = $('#lUser').value.trim(), phrase = $('#lPhrase').value;
+      $('#lPhrase').value = '';
+      if (!go) return;
+      if (!name || !phrase){ msg = 'Type your username and the catchphrase.'; continue; }
+      const { data, error } = await api('login', { user: name, phrase });
+      if (error){ msg = error.message; continue; }
+      try { localStorage.setItem('omniverse-last-user', data.user); } catch(e){}
+      toast('Logged in as ' + data.user + '.');
+      cloud.busy = false;
+      await setUser(data.user);
+      return;
+    }
+  } finally { cloud.busy = false; }
 }
-async function signOut(){
+async function logOut(){
   if (cloud.pending && cloud.editor){ await pushNow(); }
-  if (cloud.pending && cloud.editor && !await ask('Sign out with unsaved changes?', 'Your latest changes have not reached the shared map yet. If you sign out now they are kept in this browser and offered back when you sign in again.', 'Sign out')) return;
-  await cloud.sb.auth.signOut();
+  if (cloud.pending && cloud.editor && !await ask('Log out with unsaved changes?', 'Your latest changes have not reached the shared map yet. If you log out now they are kept in this browser and offered back when you log in again.', 'Log out')) return;
+  await api('logout', {});
+  await setUser(null);
 }
 
-async function setUser(user){
-  const id = user ? user.id : null;
-  if ((cloud.user ? cloud.user.id : null) === id && cloud.user){ cloud.user = user; renderCloud(); return; }
-  cloud.user = user; cloud.editor = false;
-  if (user){
-    const { data, error } = await cloud.sb.rpc('omniverse_whoami');
-    const r = Array.isArray(data) ? data[0] : data;
-    if (error) console.warn('Could not check editor access', error);
-    cloud.editor = !!(r && r.is_editor);
-    if (!cloud.editor && r) console.info('Signed in as Discord user', r.discord_id, '(not an editor)');
-    if (cloud.editor){
-      cloud.viewerWarned = false;
-      if (cloud.loaded){
-        if (cloud.pending){ saveDraft(); pushNow(); }
-        else await offerDraft();
-      }
-    }
+async function setUser(name){
+  const was = cloud.user;
+  cloud.user = name || null; cloud.editor = !!cloud.user;
+  if (cloud.editor) cloud.viewerWarned = false;
+  if (!cloud.user && !cloud.publicView){ cloud.locked = true; cloud.loaded = false; cloud.pending = false; blankScreen(); setState(); return; }
+  if (cloud.user && (cloud.locked || !cloud.loaded)){ cloud.locked = false; await cloudLoad(was === null); return; }
+  if (cloud.editor && cloud.loaded){
+    if (cloud.pending){ saveDraft(); pushNow(); }
+    else await offerDraft();
   }
   setState();
 }
 
 async function showHistory(){
-  const { data, error } = await cloud.sb.from('omniverse_history').select('id, version, saved_at, saved_by').eq('map_id', MAP_ID).order('version', {ascending:false}).limit(100);
+  const { data, error } = await api('history');
   if (error){ toast('Could not load the history: ' + error.message); return; }
   const rows = (data || []).map(h =>
     `<div class="hrow"><span><b>Version ${h.version}</b> · ${esc(h.saved_by || 'someone')} · ${esc(new Date(h.saved_at).toLocaleString())}</span>` +
-    (h.version === cloud.version ? '<i>current</i>' : `<button data-h="${h.id}" data-v="${h.version}">Restore</button>`) + '</div>').join('');
+    (h.version === cloud.version ? '<i>current</i>' : `<button data-v="${h.version}">Restore</button>`) + '</div>').join('');
   const p = ask('History of the shared map', `<div class="hlist">${rows || 'No saved versions yet.'}</div>`, 'Close', null);
-  $('#mBody').querySelectorAll('button[data-h]').forEach(b => b.onclick = async () => {
+  $('#mBody').querySelectorAll('button[data-v]').forEach(b => b.onclick = async () => {
     $('#mCancel').click(); await p;
     const v = b.dataset.v;
     if (!await ask('Restore version ' + v + '?', 'This puts version ' + v + ' back as the shared map for everyone. The current version stays in History, and you can undo with Ctrl+Z.', 'Restore')) return;
-    const { data: h, error: e2 } = await cloud.sb.from('omniverse_history').select('data').eq('id', b.dataset.h).single();
+    const { data: h, error: e2 } = await api('version', null, '&v=' + encodeURIComponent(v));
     if (e2 || !h){ toast('Could not load that version.'); return; }
     let parsed; try { parsed = normalize(h.data); } catch(err){ toast('That version could not be opened: ' + err.message); return; }
     undoStack.push(lastSnap); redoStack = []; doc = parsed; lastSnap = snapshot(); selection = [];
@@ -2030,17 +2057,18 @@ async function showHistory(){
 }
 
 async function cloudStart(){
-  if (!cloud.on) return false;
-  cloud.sb = window.supabase.createClient(CFG.url, CFG.key, { auth:{ persistSession:true, autoRefreshToken:true, detectSessionInUrl:true, flowType:'pkce' } });
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return false;
+  const { data, error } = await api('status');
+  if (error || !data || !('publicView' in data)) return false;    // no api.php here: plain local editor
+  cloud.on = true; cloud.publicView = !!data.publicView;
+  cloud.user = data.user || null; cloud.editor = !!cloud.user;
+  cloud.locked = !cloud.user && !cloud.publicView;
   renderCloud();
-  // Do not await Supabase calls inside this callback (it can lock up the client); hand off instead.
-  cloud.sb.auth.onAuthStateChange((event, session) => { setTimeout(() => setUser(session ? session.user : null), 0); });
-  const { data } = await cloud.sb.auth.getSession();
-  await setUser(data && data.session ? data.session.user : null);
-  await cloudLoad(true);
+  if (cloud.locked){ blankScreen(); setState(); logIn(); }
+  else await cloudLoad(true);
   setInterval(poll, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
-  window.addEventListener('online', () => { if (!cloud.loaded) cloudLoad(true); else if (cloud.pending && cloud.editor) pushNow(); else poll(); });
+  window.addEventListener('online', () => { if (cloud.locked) return; if (!cloud.loaded) cloudLoad(true); else if (cloud.pending && cloud.editor) pushNow(); else poll(); });
   return true;
 }
 
@@ -2074,8 +2102,8 @@ new ResizeObserver(resize).observe($('#stage'));
   if (!doc) doc = exampleDoc();
   computeLayout(); resetHistory(); resize(); refreshAll(); setTool('select'); setView('root');
   requestAnimationFrame(() => { resize(); fit(); });
-  if (cloud.on) cloudStart().catch(err => { console.error(err); toast('The shared map could not start: ' + err.message); });
-  else if (restored) toast('Restored your last session from this browser.');
+  cloudStart().then(on => { if (!on && restored) toast('Restored your last session from this browser.'); })
+    .catch(err => { console.error(err); toast('The shared map could not start: ' + err.message); });
 })();
 </script>
 </body>
