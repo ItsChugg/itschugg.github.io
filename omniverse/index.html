@@ -3,45 +3,81 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Omniverse Map Editor</title>
+<title>Omniverse · ItsChugg</title>
+<meta name="theme-color" content="#0b1a36">
+<link rel="icon" href="/assets/icons/favicon.png?v=2" type="image/png">
 <style>
+/* Omniverse in the site's liquid glass style (same look as Planetscape).
+   The map canvas fills the window; the toolbar and panels float over it as glass cards.
+   No backdrop-filter on the panels, like Planetscape: smoked glass with a bright rim. */
 :root{
-  --bg:#04050a; --panel:#0c0e17; --panel2:#131626; --line:#23283c;
-  --text:#d9ddf2; --dim:#8a90ad; --accent:#8fb4ff; --danger:#ff7a7a;
+  --bg:#000; --line:rgba(255,255,255,.14);
+  --glass:linear-gradient(180deg, rgba(40,80,150,.55), rgba(14,32,70,.74));
+  --glass-solid:linear-gradient(180deg, rgba(34,66,124,.96), rgba(12,28,62,.97));
+  --rim:inset 0 1px 1px rgba(255,255,255,.40), inset 0 0 0 1px rgba(255,255,255,.14);
+  --drop:0 24px 60px -24px rgba(0,10,30,.9);
+  --text:#fff; --muted:rgba(255,255,255,.86); --dim:rgba(255,255,255,.58);
+  --accent:#8fd0ff; --danger:#ff9b9b;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable Display","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif;
+  --gap:14px; --top:70px; --radius:24px;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
-  font:13px/1.4 "Segoe UI",system-ui,Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
-#app{display:grid;grid-template-rows:46px 1fr 26px;grid-template-columns:250px 1fr 290px;height:100vh}
-header{grid-column:1/4;display:flex;align-items:center;gap:6px;padding:0 10px;
-  background:var(--panel);border-bottom:1px solid var(--line);white-space:nowrap;overflow-x:auto}
-header .brand{font-weight:600;letter-spacing:.5px;margin-right:6px;color:#fff}
-header .brand span{color:var(--accent)}
-.sep{width:1px;height:24px;background:var(--line);margin:0 4px;flex:none}
-button,select,input,textarea{font:inherit;color:var(--text)}
-button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;flex:none}
-button:hover{border-color:#3a4363;background:#1a1e33}
-button.on{background:#22305a;border-color:var(--accent);color:#fff}
-button.danger{color:var(--danger)}
-button.danger:hover{border-color:var(--danger)}
-button:disabled{opacity:.4;cursor:default}
-.seg{display:flex;flex:none}
-.seg button{border-radius:0;margin-left:-1px}
-.seg button:first-child{border-radius:6px 0 0 6px;margin-left:0}
-.seg button:last-child{border-radius:0 6px 6px 0}
-#docname{color:var(--dim);margin-left:auto;padding-left:10px}
-aside{background:var(--panel);overflow-y:auto;min-height:0}
-#left{border-right:1px solid var(--line)}
-#right{border-left:1px solid var(--line);padding:12px}
-#stage{position:relative;min-width:0;min-height:0;overflow:hidden}
+html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 40%,#0b1a36 0%,#02060f 70%) #000;color:var(--muted);
+  font:13px/1.4 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
+#app{position:fixed;inset:0}
+#stage{position:absolute;inset:0;overflow:hidden}
 #cv{display:block;width:100%;height:100%;touch-action:none}
-footer{grid-column:1/4;display:flex;align-items:center;gap:16px;padding:0 10px;font-size:12px;
-  color:var(--dim);background:var(--panel);border-top:1px solid var(--line)}
-footer #zoom{margin-left:auto}
-.ptitle{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);padding:10px 12px 6px}
-.row{display:flex;align-items:center;gap:6px;padding:3px 10px;cursor:pointer;user-select:none;border-left:2px solid transparent}
-.row:hover{background:#151a2c}
-.row.sel{background:#1b2547;border-left-color:var(--accent)}
+
+/* ── Glass pieces ── */
+.glass-chip{background:var(--glass);border-radius:999px;box-shadow:var(--rim),0 8px 24px -10px rgba(0,10,30,.8)}
+header{position:absolute;top:var(--gap);left:var(--gap);right:var(--gap);height:42px;display:flex;align-items:center;
+  justify-content:center;pointer-events:none;z-index:20}
+header > *{pointer-events:auto}
+#home-pill{position:absolute;left:0;display:inline-flex;align-items:center;gap:8px;padding:7px 16px 7px 8px;color:#fff;
+  font:600 .92rem var(--font);text-decoration:none;text-shadow:0 1px 4px rgba(0,20,60,.45);transition:transform .2s ease}
+#home-pill img{width:26px;height:26px;border-radius:50%;display:block}
+#home-pill:hover,#home-pill:focus-visible{transform:translateY(-1px);outline:none}
+#app-title{margin:0;padding:9px 22px;color:#fff;font:700 1rem var(--font);letter-spacing:-.01em;text-shadow:0 1px 4px rgba(0,20,60,.45)}
+#docbox{position:absolute;right:0;display:flex;align-items:center;gap:6px;padding:5px 6px 5px 14px;max-width:calc(50% - 110px)}
+#docname{color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#toolbar{position:absolute;top:var(--top);left:var(--gap);right:var(--gap);z-index:19;max-width:calc(100% - var(--gap)*2);
+  display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 8px;border-radius:999px;
+  white-space:nowrap;overflow-x:auto;scrollbar-width:none;width:fit-content;margin:0 auto}
+#toolbar::-webkit-scrollbar{display:none}
+.sep{width:1px;height:20px;background:rgba(255,255,255,.16);margin:0 3px;flex:none}
+
+/* ── Buttons: glass pills ── */
+button,select,input,textarea{font:inherit;color:var(--text)}
+button{border:none;border-radius:999px;background:rgba(255,255,255,.10);box-shadow:inset 0 1px 1px rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.14);
+  color:#fff;font:600 12px var(--font);padding:7px 13px;cursor:pointer;flex:none;transition:background .2s ease,transform .2s ease}
+button:hover{background:rgba(255,255,255,.18);transform:translateY(-1px)}
+button:active{background:rgba(255,255,255,.24);transform:none}
+button.on{background:rgba(143,208,255,.30);box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 0 0 1px rgba(143,208,255,.6)}
+button.danger{color:var(--danger)}
+button:disabled{opacity:.38;cursor:default;transform:none;background:rgba(255,255,255,.10)}
+.seg{display:flex;flex:none;gap:2px;padding:2px;border-radius:999px;background:rgba(0,10,30,.22)}
+.seg button{box-shadow:none;background:transparent}
+.seg button:hover{background:rgba(255,255,255,.12)}
+.seg button.on{background:rgba(143,208,255,.30);box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 0 0 1px rgba(143,208,255,.6)}
+
+/* ── Floating panels ── */
+aside{position:absolute;top:calc(var(--top) + 56px);bottom:calc(var(--gap) + 40px);overflow-y:auto;min-height:0;z-index:10;
+  background:var(--glass);border-radius:var(--radius);box-shadow:var(--rim),var(--drop);
+  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+aside::-webkit-scrollbar{width:6px}
+aside::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:4px}
+#left{left:var(--gap);width:250px;padding:6px 0 10px}
+#right{right:var(--gap);width:290px;padding:16px}
+footer{position:absolute;left:var(--gap);right:var(--gap);bottom:var(--gap);height:30px;display:flex;align-items:center;gap:16px;
+  padding:0 16px;font-size:12px;color:var(--dim);z-index:10;background:var(--glass);border-radius:999px;box-shadow:var(--rim)}
+footer #status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+footer #zoom{margin-left:auto;flex:none}
+
+/* ── Tree ── */
+.ptitle{font:600 .72rem var(--font);text-transform:uppercase;letter-spacing:.08em;color:var(--dim);padding:10px 16px 6px}
+.row{display:flex;align-items:center;gap:7px;padding:4px 10px;margin:1px 8px;cursor:pointer;user-select:none;border-radius:10px;color:var(--muted)}
+.row:hover{background:rgba(255,255,255,.08)}
+.row.sel{background:rgba(143,208,255,.22);box-shadow:inset 0 0 0 1px rgba(143,208,255,.45);color:#fff}
 .row.drop{outline:1px dashed var(--accent);outline-offset:-2px}
 .row .dot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 6px currentColor}
 .row .ring{width:10px;height:10px;border-radius:50%;flex:none;border:2px solid}
@@ -49,66 +85,100 @@ footer #zoom{margin-left:auto}
 .row.mv{font-weight:600;margin-top:4px}
 .row.omni{font-weight:600;color:#fff}
 .row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hint{color:var(--dim);font-size:12px;padding:4px 12px}
-#right h3{margin:0 0 10px;font-size:14px;color:#fff}
-#right label{display:block;margin:0 0 9px;color:var(--dim);font-size:12px}
+.hint{color:var(--dim);font-size:12px;padding:4px 16px;line-height:1.5}
+
+/* ── Properties panel ── */
+#right h3{margin:0 0 12px;font:700 15px var(--font);color:#fff}
+#right label{display:block;margin:0 0 10px;color:var(--muted);font:500 12px var(--font)}
 #right label > input:not([type=checkbox]):not([type=color]):not([type=range]),
-#right label > select,#right label > textarea{display:block;width:100%;margin-top:3px;background:#090b13;
-  border:1px solid var(--line);border-radius:5px;padding:5px 7px}
+#right label > select,#right label > textarea{display:block;width:100%;margin-top:4px;background:rgba(255,255,255,.08);
+  border:none;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);padding:6px 9px;color:#fff}
+#right label > input:focus,#right label > select:focus,#right label > textarea:focus,#right .sn input[type=number]:focus{outline:none;box-shadow:inset 0 0 0 1px var(--accent)}
 #right textarea{min-height:90px;resize:vertical}
-#right input[type=color]{display:block;margin-top:3px;width:100%;height:30px;padding:1px;background:#090b13;border:1px solid var(--line);border-radius:5px}
-#right input[type=range]{width:100%}
-#right .sn{display:flex;align-items:center;gap:8px;margin-top:3px}
+#right select option{background:#10264d;color:#fff}
+#right input[type=color]{display:block;margin-top:4px;width:100%;height:28px;padding:0;border:none;border-radius:8px;background:none;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);overflow:hidden;cursor:pointer}
+#right input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+#right input[type=color]::-webkit-color-swatch{border:none;border-radius:8px}
+#right .sn{display:flex;align-items:center;gap:8px;margin-top:5px}
 #right .sn input[type=range]{flex:1;min-width:0}
-#right .sn input[type=number]{width:74px;flex:none;background:#090b13;border:1px solid var(--line);border-radius:5px;padding:4px 6px}
+#right .sn input[type=number]{width:62px;flex:none;background:rgba(255,255,255,.08);border:none;border-radius:8px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);padding:3px 6px;color:#fff}
 #right .sn input:disabled{opacity:.4}
 #right .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#right .chk{display:flex;align-items:center;gap:7px;color:var(--text)}
+#right .chk{display:flex;align-items:center;gap:9px;color:var(--muted)}
 #right .btns{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 #right .stat{font-size:12px;color:var(--dim);margin:6px 0 10px;line-height:1.6}
-#right .stat b{color:var(--text);font-weight:500}
-#right hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+#right .stat b{color:#fff;font-weight:600}
+#right hr{border:0;border-top:1px solid rgba(255,255,255,.10);margin:14px 0}
 #right .help{font-size:12px;color:var(--dim);line-height:1.7}
-#right .help kbd{background:#1a1e33;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--text);font-size:11px}
-#tip{position:absolute;pointer-events:none;background:rgba(10,12,22,.94);border:1px solid var(--line);
-  border-radius:6px;padding:6px 9px;font-size:12px;display:none;max-width:260px;z-index:5}
+#right .help kbd{background:rgba(255,255,255,.10);border-radius:5px;padding:0 5px;color:#fff;font:11px var(--font);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+
+/* Sliders and iOS style toggles */
+input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:rgba(255,255,255,.22);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 4px rgba(0,10,30,.55),0 0 0 1px rgba(255,255,255,.6)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border:none;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,10,30,.55)}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:38px;height:22px;margin:0;border-radius:11px;
+  background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);cursor:pointer;transition:background .2s ease}
+input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,10,30,.5);transition:transform .2s ease}
+input[type=checkbox]:checked{background:#4aa8f0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
+input[type=checkbox]:checked::after{transform:translateX(16px)}
+
+/* ── Tooltip, toast, dialogs ── */
+#tip{position:absolute;pointer-events:none;background:var(--glass-solid);border-radius:12px;box-shadow:var(--rim),0 10px 30px -10px rgba(0,10,30,.9);
+  padding:7px 10px;font-size:12px;display:none;max-width:260px;z-index:25;color:var(--muted)}
 #tip b{color:#fff}
-#toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#1b2547;border:1px solid var(--accent);
-  padding:7px 14px;border-radius:7px;font-size:12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6}
+#toast{position:absolute;left:50%;bottom:calc(var(--gap) + 44px);transform:translateX(-50%);background:var(--glass-solid);border-radius:999px;
+  box-shadow:var(--rim),0 10px 30px -10px rgba(0,10,30,.9);color:#fff;padding:8px 16px;font-size:12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:26}
 #toast.show{opacity:1}
-#modal{position:fixed;inset:0;background:rgba(2,3,8,.6);display:flex;align-items:center;justify-content:center;z-index:20}
+#modal{position:fixed;inset:0;background:rgba(2,6,15,.55);display:flex;align-items:center;justify-content:center;z-index:40}
 #modal[hidden]{display:none}
-#modal .mbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;width:min(440px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.6)}
-#modal h3{margin:0 0 10px;font-size:15px;color:#fff}
-#modal #mBody{color:var(--dim);line-height:1.55}
-#modal #mBody b{color:var(--text);font-weight:600}
-#modal .mbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
-#modal #mOk{background:#3a1820;border-color:#7a3340;color:#ffd0d0}
-#modal #mOk:hover{border-color:var(--danger)}
-#cloud{display:flex;align-items:center;gap:6px;flex:none;margin-left:8px}
-#cloud[hidden]{display:none}
-#cloud .cpill{border-radius:20px;font-size:12px;padding:4px 11px;cursor:default}
-#cloud .cpill.saved{color:#9fe0b0;border-color:#2f5a3c}
-#cloud .cpill.saving,#cloud .cpill.loading{color:var(--dim)}
-#cloud .cpill.unsaved{color:#ffd58a;border-color:#6a5524}
-#cloud .cpill.offline{color:#ffb0b0;border-color:#7a3340;cursor:pointer}
-#cloud .cpill.view,#cloud .cpill.empty{color:var(--dim)}
-#cloud .cpill.viewEdited,#cloud .cpill.newer{color:#ffd58a;border-color:#6a5524;cursor:pointer}
-#cloud .who{display:flex;align-items:center;gap:6px;color:var(--text);font-size:12px}
-#cloud button.login{background:#22305a;border-color:var(--accent);color:#fff}
-#modal .lf{display:block;margin:0 0 10px;color:var(--dim);font-size:12px}
-#modal .lf input,#modal .lf select{display:block;width:100%;margin-top:4px;background:#090b13;border:1px solid var(--line);border-radius:5px;padding:7px 8px}
-#modal .lerr{color:#ffb0b0;margin:0 0 10px}
-#modal #mOk:not(.danger){background:#22305a;border-color:var(--accent);color:#fff}
+#modal .mbox{background:var(--glass-solid);border-radius:var(--radius);box-shadow:var(--rim),0 30px 80px -20px rgba(0,0,0,.8);padding:20px 22px;width:min(440px,92vw)}
+#modal h3{margin:0 0 10px;font:700 16px var(--font);color:#fff}
+#modal #mBody{color:var(--muted);line-height:1.55}
+#modal #mBody b{color:#fff;font-weight:600}
+#modal .mbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+#modal #mOk.danger{background:rgba(255,120,120,.22);box-shadow:inset 0 1px 1px rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,140,140,.55);color:#fff}
+#modal #mOk:not(.danger){background:rgba(143,208,255,.30);box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 0 0 1px rgba(143,208,255,.6);color:#fff}
+#modal .lf{display:block;margin:0 0 12px;color:var(--muted);font:500 12px var(--font)}
+#modal .lf input,#modal .lf select{display:block;width:100%;margin-top:5px;background:rgba(255,255,255,.08);border:none;border-radius:10px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);padding:8px 10px;color:#fff}
+#modal .lf input:focus,#modal .lf select:focus{outline:none;box-shadow:inset 0 0 0 1px var(--accent)}
+#modal .lf select option{background:#10264d;color:#fff}
+#modal .lerr{color:var(--danger);margin:0 0 10px}
 #modal .hlist{max-height:55vh;overflow-y:auto;margin:0 -4px}
-#modal .hrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px}
+#modal .hrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 4px;border-bottom:1px solid rgba(255,255,255,.08);font-size:12px}
 #modal .hrow i{color:var(--dim)}
+
+/* ── Shared map status and account ── */
+#cloud{display:flex;align-items:center;gap:6px;flex:none}
+#cloud[hidden]{display:none}
+#cloud .cpill{font-size:11px;padding:5px 11px;cursor:default;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);background:rgba(0,10,30,.25)}
+#cloud .cpill:hover{transform:none}
+#cloud .cpill.saved{color:#a6f0bf}
+#cloud .cpill.saving,#cloud .cpill.loading,#cloud .cpill.view,#cloud .cpill.empty{color:var(--dim)}
+#cloud .cpill.unsaved,#cloud .cpill.viewEdited,#cloud .cpill.newer{color:#ffd98f}
+#cloud .cpill.offline{color:var(--danger);cursor:pointer}
+#cloud .cpill.viewEdited,#cloud .cpill.newer,#cloud .cpill.locked{cursor:pointer}
+#cloud .who{color:#fff;font:600 12px var(--font);padding:0 2px}
+#cloud button.login{background:rgba(143,208,255,.30);box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 0 0 1px rgba(143,208,255,.6)}
+
+@media (prefers-reduced-motion: reduce){ button,#home-pill,input[type=checkbox],input[type=checkbox]::after{transition:none} }
+/* Narrow screens: the toolbar spans the width; panels get slimmer */
+@media (max-width:1100px){ #left{width:210px} #right{width:260px} }
+@media (max-width:720px){ #app-title{display:none} #docname{display:none} }
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <div class="brand">OMNI<span>VERSE</span></div>
+    <a id="home-pill" class="glass-chip" href="/"><img src="/assets/profile_pictures/mizuiguess4-256.webp" width="26" height="26" alt="" onerror="this.remove()">ItsChugg</a>
+    <h1 id="app-title" class="glass-chip">Omniverse</h1>
+    <div id="docbox" class="glass-chip"><span id="docname"></span><div id="cloud" hidden></div></div>
+  </header>
+  <div id="toolbar" class="glass-chip">
     <button id="bNew" title="Start a new, empty omniverse">New</button>
     <button id="bOpen" title="Open a saved omniverse file (Ctrl+O)">Open</button>
     <button id="bSave" title="Save (Ctrl+S)">Save</button>
@@ -129,9 +199,7 @@ footer #zoom{margin-left:auto}
       <button id="tMulti" title="Place a multiverse (M)">+ Multiverse</button>
     </div>
     <button id="bFit" title="Fit everything on screen (F)">Fit</button>
-    <span id="docname"></span>
-    <div id="cloud" hidden></div>
-  </header>
+  </div>
 
   <aside id="left">
     <div class="ptitle">Omniverse</div>
@@ -354,7 +422,42 @@ let hover = null, ghost = null, drag = null, spaceDown = false;
 let W = 0, H = 0, DPR = 1;
 
 const canvas = $('#cv'), ctx = canvas.getContext('2d');
-const stars = Array.from({length:260}, () => ({x:Math.random(), y:Math.random(), r:Math.random()*1.1+0.2, a:Math.random()*0.5+0.15}));
+/* Background stars, made the same way as Planetscape's: 3000 stars spread over a sphere around a
+   camera with a 42° field of view, drawn as soft round glows (2.8 to 7 px). They're drawn once per
+   window size into their own canvas and stay put while the map pans and zooms. */
+const starLayer = document.createElement('canvas');
+let starKey = '';
+function rand32(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const starSprite = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), img = g.createImageData(64, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++){
+    const u = (x + 0.5) / 64 - 0.5, v = (y + 0.5) / 64 - 0.5, b = Math.exp(-(u*u + v*v) * 4 * 2.8);
+    const a = b < 0.004 ? 0 : Math.min(1, b * 1.18), i = (y*64 + x) * 4;
+    img.data[i] = img.data[i+1] = img.data[i+2] = 255; img.data[i+3] = Math.round(a * 255);
+  }
+  g.putImageData(img, 0, 0); return c;
+})();
+function buildStars(){
+  const key = W + 'x' + H + '@' + DPR;
+  if (key === starKey) return; starKey = key;
+  starLayer.width = Math.round(W*DPR); starLayer.height = Math.round(H*DPR);
+  const g = starLayer.getContext('2d'); g.clearRect(0, 0, starLayer.width, starLayer.height);
+  g.globalCompositeOperation = 'lighter';
+  const rnd = rand32(20261214), f = 1 / Math.tan(42 * Math.PI / 360), aspect = W / H;
+  const pr = Math.min(DPR, 2), scale = DPR / pr;          // Planetscape sizes stars in its own pixel ratio
+  for (let i = 0; i < 3000; i++){
+    const theta = rnd() * Math.PI * 2, phi = Math.acos(2 * rnd() - 1), size = 0.8 + rnd() * 1.2;
+    const x = Math.sin(phi) * Math.cos(theta), y = Math.sin(phi) * Math.sin(theta), z = Math.cos(phi);
+    if (z >= 0) continue;                                // behind the camera
+    const nx = (f / aspect) * x / -z, ny = f * y / -z;
+    if (Math.abs(nx) > 1.05 || Math.abs(ny) > 1.05) continue;
+    const px = (nx + 1) / 2 * starLayer.width, py = (1 - ny) / 2 * starLayer.height;
+    const d = Math.max(3, size * 3.5) * scale;
+    g.drawImage(starSprite, px - d/2, py - d/2, d, d);
+  }
+}
 
 const U = id => doc.universes.find(u=>u.id===id);
 const M = id => doc.multiverses.find(m=>m.id===id);
@@ -589,7 +692,7 @@ function updateButtons(){
   $('#bUndo').disabled = !undoStack.length && snapshot() === lastSnap;
   $('#bRedo').disabled = !redoStack.length;
   $('#docname').textContent = (doc ? doc.name : '') + (fileHandle ? ' — ' + fileHandle.name : '') + (dirty ? ' •' : '');
-  document.title = (dirty ? '• ' : '') + (doc ? doc.name : 'Omniverse') + ' | Omniverse Map Editor';
+  document.title = (dirty ? '• ' : '') + (doc ? doc.name : 'Omniverse') + ' · Omniverse';
 }
 function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -825,6 +928,12 @@ function toWorld(e){
   return { x:(e.clientX - r.left - W/2)/cam.z + cam.x, y:(e.clientY - r.top - H/2)/cam.z + cam.y };
 }
 function toScreen(x,y){ return [(x-cam.x)*cam.z + W/2, (y-cam.y)*cam.z + H/2]; }
+/* How much of each screen edge the floating panels cover, so Fit centres the map in the open space. */
+function viewInsets(){
+  const st = $('#stage').getBoundingClientRect(), box = sel => { const e = $(sel); return e && e.offsetParent !== null ? e.getBoundingClientRect() : null; };
+  const lp = box('#left'), rp = box('#right'), tb = box('#toolbar'), ft = box('footer');
+  return { l: lp ? lp.right - st.left : 0, r: rp ? st.right - rp.left : 0, t: tb ? tb.bottom - st.top : 0, b: ft ? st.bottom - ft.top : 0 };
+}
 function fit(){
   if (!L) computeLayout();
   let x0=Infinity, y0=Infinity, x1=-Infinity, y1=-Infinity;
@@ -840,9 +949,10 @@ function fit(){
     }
   }
   if (!isFinite(x0)){ cam = {x:0, y:0, z:1}; requestDraw(); return; }
-  const pad = 60;
-  cam.x = (x0+x1)/2; cam.y = (y0+y1)/2;
-  cam.z = clamp(Math.min((W-pad*2)/Math.max(1,x1-x0), (H-pad*2)/Math.max(1,y1-y0)), 0.05, 4);
+  const pad = 40, ins = viewInsets();
+  const vw = Math.max(80, W - ins.l - ins.r - pad*2), vh = Math.max(80, H - ins.t - ins.b - pad*2);
+  cam.z = clamp(Math.min(vw/Math.max(1,x1-x0), vh/Math.max(1,y1-y0)), 0.05, 4);
+  cam.x = (x0+x1)/2 - (ins.l - ins.r)/2/cam.z; cam.y = (y0+y1)/2 - (ins.t - ins.b)/2/cam.z;
   requestDraw();
 }
 function focusOn(type, id){
@@ -868,9 +978,10 @@ function draw(){
   drawQueued = false;
   computeLayout();
   setScreen();
-  ctx.fillStyle = '#04050a'; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
   if (doc.settings.stars){
-    for (const s of stars){ ctx.fillStyle = `rgba(200,210,255,${s.a})`; ctx.fillRect(s.x*W, s.y*H, s.r, s.r); }
+    buildStars();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(starLayer, 0, 0); setScreen();
   }
   if (view === 'root') drawRoots(); else drawBubbles();
   drawGhost();
