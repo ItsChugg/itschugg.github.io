@@ -26,7 +26,8 @@ html,body{margin:0;height:100%;background:#000;color:var(--muted);overflow:hidde
 body{font:13px/1.4 var(--font)}   /* rem stays the browser's 16px, like the rest of the site */
 #app{position:fixed;inset:0}
 #stage{position:absolute;inset:0;overflow:hidden}
-#cv{display:block;width:100%;height:100%;touch-action:none}
+#cv{position:relative;display:block;width:100%;height:100%;touch-action:none}
+#bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 
 /* ── Glass pieces ── */
 .glass-chip{background:var(--glass);border-radius:999px;box-shadow:var(--rim),0 8px 24px -10px rgba(0,10,30,.8)}
@@ -232,6 +233,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
   </aside>
 
   <div id="stage">
+    <canvas id="bg" aria-hidden="true"></canvas>
     <canvas id="cv"></canvas>
     <div id="tip"></div>
     <div id="toast"></div>
@@ -454,42 +456,138 @@ let hover = null, ghost = null, drag = null, spaceDown = false;
 let W = 0, H = 0, DPR = 1;
 
 const canvas = $('#cv'), ctx = canvas.getContext('2d');
-/* Background stars, made the same way as Planetscape's: 3000 stars spread over a sphere around a
-   camera with a 42° field of view, drawn as soft round glows (2.8 to 7 px). They're drawn once per
-   window size into their own canvas and stay put while the map pans and zooms. */
-const starLayer = document.createElement('canvas');
-let starKey = '';
+/* ======================= background: the cosmic web =======================
+   At omniverse scale the backdrop is the large-scale structure of a universe: bright knots (clusters)
+   joined by thin filaments of galaxies, with dark voids between. It's drawn once per window size into
+   a few soft layers on its own canvas behind the map. Each frame those layers drift slowly at slightly
+   different speeds and fade into each other, and specks along the filaments twinkle, so the web shifts
+   and shimmers without touching the map itself. It pauses when the tab is hidden, and holds still for
+   people who have asked their system for reduced motion. */
+const bgCanvas = $('#bg'), bgx = bgCanvas.getContext('2d');
+const web = { key:'', layers:[], sparks:[], m:0, s:0.6, t0:performance.now(), last:0, raf:0 };
+const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches:false };
 function rand32(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const starSprite = (() => {
+function glowSprite(r, g, b){
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d'), img = g.createImageData(64, 64);
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++){
-    const u = (x + 0.5) / 64 - 0.5, v = (y + 0.5) / 64 - 0.5, b = Math.exp(-(u*u + v*v) * 4 * 2.8);
-    const a = b < 0.004 ? 0 : Math.min(1, b * 1.18), i = (y*64 + x) * 4;
-    img.data[i] = img.data[i+1] = img.data[i+2] = 255; img.data[i+3] = Math.round(a * 255);
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, `rgba(${r},${g},${b},1)`); gr.addColorStop(0.25, `rgba(${r},${g},${b},.45)`);
+  gr.addColorStop(0.6, `rgba(${r},${g},${b},.08)`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c;
+}
+const webSprites = { blue: glowSprite(120,160,255), violet: glowSprite(175,120,255), rose: glowSprite(255,150,215), white: glowSprite(255,240,250) };
+function buildWeb(){
+  const key = W + 'x' + H;
+  if (key === web.key) return; web.key = key;
+  const rnd = rand32(31415926), m = Math.round(Math.max(W, H) * 0.12), s = web.s;   // margin so drifting never shows an edge
+  const FW = W + 2*m, FH = H + 2*m;                                                    // the field, in CSS pixels
+  web.m = m;
+  // knots on a jittered grid, so they spread evenly but don't look tiled
+  const cell = 200, nodes = [];
+  for (let gy = -0.5; gy < FH/cell + 0.5; gy++) for (let gx = -0.5; gx < FW/cell + 0.5; gx++){
+    if (rnd() < 0.18) continue;                                                        // leave some voids
+    nodes.push({ x:(gx + 0.15 + rnd()*0.7)*cell, y:(gy + 0.15 + rnd()*0.7)*cell, w:0.35 + Math.pow(rnd(), 2.2)*1.6 });
   }
-  g.putImageData(img, 0, 0); return c;
-})();
-function buildStars(){
-  const key = W + 'x' + H + '@' + DPR;
-  if (key === starKey) return; starKey = key;
-  starLayer.width = Math.round(W*DPR); starLayer.height = Math.round(H*DPR);
-  const g = starLayer.getContext('2d'); g.clearRect(0, 0, starLayer.width, starLayer.height);
-  g.globalCompositeOperation = 'lighter';
-  const rnd = rand32(20261214), f = 1 / Math.tan(42 * Math.PI / 360), aspect = W / H;
-  const pr = Math.min(DPR, 2), scale = DPR / pr;          // Planetscape sizes stars in its own pixel ratio
-  for (let i = 0; i < 3000; i++){
-    const theta = rnd() * Math.PI * 2, phi = Math.acos(2 * rnd() - 1), size = 0.8 + rnd() * 1.2;
-    const x = Math.sin(phi) * Math.cos(theta), y = Math.sin(phi) * Math.sin(theta), z = Math.cos(phi);
-    if (z >= 0) continue;                                // behind the camera
-    const nx = (f / aspect) * x / -z, ny = f * y / -z;
-    if (Math.abs(nx) > 1.05 || Math.abs(ny) > 1.05) continue;
-    const px = (nx + 1) / 2 * starLayer.width, py = (1 - ny) / 2 * starLayer.height;
-    const d = Math.max(3, size * 3.5) * scale;
-    g.drawImage(starSprite, px - d/2, py - d/2, d, d);
+  // each knot joins its nearest few neighbours with a gently bowed filament
+  const edges = [], seen = new Set();
+  nodes.forEach((a, i) => {
+    const near = nodes.map((b, j) => ({ j, d:Math.hypot(a.x-b.x, a.y-b.y) })).filter(o => o.j !== i).sort((p, q) => p.d - q.d);
+    const n = 2 + (rnd() < 0.5 ? 1 : 0) + (a.w > 1.1 ? 1 : 0);
+    for (const o of near.slice(0, n)){
+      if (o.d > cell * 1.9) continue;
+      const k = Math.min(i, o.j) + ',' + Math.max(i, o.j); if (seen.has(k)) continue; seen.add(k);
+      const b = nodes[o.j];
+      edges.push({ a, b, bow:(rnd() - 0.5) * 0.45, w:Math.min(a.w, b.w) * (0.6 + rnd()*0.6) });
+    }
+  });
+  const pt = (e, t) => {                         // a point along a filament (quadratic curve)
+    const mx = (e.a.x + e.b.x)/2 - (e.b.y - e.a.y)*e.bow, my = (e.a.y + e.b.y)/2 + (e.b.x - e.a.x)*e.bow, u = 1 - t;
+    return [u*u*e.a.x + 2*u*t*mx + t*t*e.b.x, u*u*e.a.y + 2*u*t*my + t*t*e.b.y];
+  };
+  // three layers share the same web but scatter their galaxies differently and lean to different colours;
+  // fading between them is what makes the filaments shimmer
+  const tints = [['blue','violet'], ['violet','rose'], ['blue','white']];
+  web.layers = tints.map((tint, li) => {
+    const c = document.createElement('canvas'); c.width = Math.ceil(FW*s); c.height = Math.ceil(FH*s);
+    const g = c.getContext('2d'); g.scale(s, s); g.globalCompositeOperation = 'lighter';
+    const r2 = rand32(2718 + li*101);
+    // faint haze around the biggest knots
+    for (const n of nodes) if (n.w > 0.9){
+      const R = 90 + n.w*90, gr = g.createRadialGradient(n.x, n.y, 0, n.x, n.y, R);
+      gr.addColorStop(0, li === 1 ? 'rgba(120,60,170,.10)' : 'rgba(50,80,170,.10)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(n.x - R, n.y - R, R*2, R*2);
+    }
+    for (const e of edges){
+      const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y), count = Math.round(len * (0.35 + e.w*0.25));
+      // the soft body of the filament
+      g.globalAlpha = 0.05 + 0.05*e.w; g.lineWidth = 10 + 10*e.w; g.lineCap = 'round';
+      g.strokeStyle = li === 1 ? 'rgb(150,100,240)' : 'rgb(90,130,240)';
+      g.beginPath(); g.moveTo(e.a.x, e.a.y);
+      g.quadraticCurveTo((e.a.x + e.b.x)/2 - (e.b.y - e.a.y)*e.bow, (e.a.y + e.b.y)/2 + (e.b.x - e.a.x)*e.bow, e.b.x, e.b.y); g.stroke();
+      // galaxies strung along it, thicker near the knots
+      for (let i = 0; i < count; i++){
+        const t = r2(), [x, y] = pt(e, t), spread = (4 + 10*e.w) * (0.4 + 0.6*Math.sin(Math.PI*t));
+        const ang = r2()*Math.PI*2, rr = Math.abs(r2() + r2() - 1) * spread;
+        const sz = 2 + r2()*4 + e.w*2;
+        g.globalAlpha = 0.18 + r2()*0.35;
+        g.drawImage(webSprites[tint[r2() < 0.7 ? 0 : 1]], x + Math.cos(ang)*rr - sz/2, y + Math.sin(ang)*rr - sz/2, sz, sz);
+      }
+    }
+    // the knots themselves
+    for (const n of nodes){
+      const sz = 14 + n.w*26;
+      g.globalAlpha = 0.35 + 0.25*n.w; g.drawImage(webSprites[tint[1]], n.x - sz, n.y - sz, sz*2, sz*2);
+      g.globalAlpha = 0.55; g.drawImage(webSprites.white, n.x - sz*0.3, n.y - sz*0.3, sz*0.6, sz*0.6);
+    }
+    return c;
+  });
+  // specks that twinkle on their own, mostly along filaments
+  web.sparks = [];
+  for (let i = 0; i < Math.min(260, edges.length*4); i++){
+    const e = edges[Math.floor(rnd()*edges.length)], [x, y] = pt(e, rnd());
+    web.sparks.push({ x:x + (rnd()-0.5)*8, y:y + (rnd()-0.5)*8, ph:rnd()*Math.PI*2, sp:0.4 + rnd()*1.1, sz:2 + rnd()*3.5, col:rnd() < 0.6 ? 'white' : 'rose' });
   }
 }
+function sizeBg(){
+  const w = Math.round(W*DPR), h = Math.round(H*DPR);
+  if (bgCanvas.width !== w || bgCanvas.height !== h){ bgCanvas.width = w; bgCanvas.height = h; }
+}
+/* One frame of the background at time `now` (ms). */
+function drawWeb(now){
+  sizeBg();
+  bgx.setTransform(1, 0, 0, 1, 0, 0);
+  bgx.fillStyle = '#000'; bgx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+  if (!doc || !doc.settings.stars) return;
+  buildWeb();
+  const t = (reduceMotion.matches ? 0 : now - web.t0) / 1000, m = web.m, s = web.s;
+  bgx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bgx.globalCompositeOperation = 'lighter';
+  // the whole web drifts on a slow loop; each layer sways a few pixels off it and they take turns
+  // being brightest, so the filaments seem to shift and shimmer without doubling up
+  const cx = -m + Math.sin(t * 2*Math.PI / 140) * m * 0.6, cy = -m + Math.cos(t * 2*Math.PI / 190) * m * 0.6;
+  web.off = [cx, cy];
+  web.layers.forEach((c, i) => {
+    const dx = cx + Math.sin(t*0.37 + i*2.1) * 3.5, dy = cy + Math.cos(t*0.29 + i*1.7) * 3.5;
+    const a = 0.12 + 0.2 * Math.pow(0.5 + 0.5*Math.sin(t*0.45 + i*2.09), 2);
+    bgx.globalAlpha = a; bgx.drawImage(c, dx, dy, c.width / s, c.height / s);
+  });
+  // twinkling specks ride along with the first layer
+  const [ox, oy] = web.off;
+  for (const p of web.sparks){
+    const a = Math.pow(0.5 + 0.5*Math.sin(t*p.sp*2 + p.ph), 6);
+    if (a < 0.03) continue;
+    bgx.globalAlpha = a * 0.75;
+    bgx.drawImage(webSprites[p.col], ox + p.x - p.sz, oy + p.y - p.sz, p.sz*2, p.sz*2);
+  }
+  bgx.globalAlpha = 1; bgx.globalCompositeOperation = 'source-over';
+}
+/* Runs the background at about 30 frames a second while it's on screen and moving. */
+function webLoop(now){
+  web.raf = 0;
+  if (now - web.last >= 33){ web.last = now; drawWeb(now); }
+  if (doc && doc.settings.stars && !reduceMotion.matches) web.raf = requestAnimationFrame(webLoop);
+}
+function startWeb(){ if (!web.raf){ drawWeb(performance.now()); web.raf = requestAnimationFrame(webLoop); } }
 
 const U = id => doc.universes.find(u=>u.id===id);
 const M = id => doc.multiverses.find(m=>m.id===id);
@@ -1116,6 +1214,7 @@ function resize(){
   const r = $('#stage').getBoundingClientRect();
   DPR = window.devicePixelRatio || 1; W = Math.max(1, r.width); H = Math.max(1, r.height);
   canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
+  drawWeb(performance.now());
   requestDraw();
 }
 function setWorld(){ ctx.setTransform(DPR*cam.z, 0, 0, DPR*cam.z, DPR*(W/2 - cam.x*cam.z), DPR*(H/2 - cam.y*cam.z)); }
@@ -1125,11 +1224,9 @@ function draw(){
   drawQueued = false;
   computeLayout();
   setScreen();
-  ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
-  if (doc.settings.stars){
-    buildStars();
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(starLayer, 0, 0); setScreen();
-  }
+  ctx.clearRect(0, 0, W, H);                 // the cosmic web shows through from the canvas behind
+  if (doc.settings.stars) startWeb(); else if (web.shown !== false){ drawWeb(0); }
+  web.shown = doc.settings.stars;
   if (view === 'root') drawRoots(); else drawBubbles();
   drawGhost();
   $('#zoom').textContent = Math.round(cam.z*100) + '%';
@@ -1858,7 +1955,7 @@ function propsOmni(el){
     <hr>
     <label class="chk"><input id="sLabels" type="checkbox" ${S.labels?'checked':''}> Show names</label>
     <label class="chk"><input id="sEnclose" type="checkbox" ${S.enclose?'checked':''}> Multiverse boundaries (root view)</label>
-    <label class="chk"><input id="sStars" type="checkbox" ${S.stars?'checked':''}> Starfield background</label>
+    <label class="chk"><input id="sStars" type="checkbox" ${S.stars?'checked':''}> Cosmic web background</label>
     <div class="btns"><button id="bResetBubbles" title="Put every bubble back in its automatic spot">Reset canopy layout</button>
       <button id="bArrangeAll" title="Spread every root out evenly again">Auto-arrange all roots</button></div>
     <details id="exp" class="exp" ${expOpen ? 'open' : ''}><summary>Experimental</summary>
@@ -2087,8 +2184,10 @@ function loadText(txt){
   toast('Imported ' + doc.name + '. Press Undo to go back.');
 }
 function exportPng(){
-  draw();
-  canvas.toBlob(b => { if (b) download(fileBase() + (view === 'root' ? '-roots' : '-canopy') + '.png', b); }, 'image/png');
+  draw(); drawWeb(performance.now());
+  const out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height;
+  const o = out.getContext('2d'); o.drawImage(bgCanvas, 0, 0); o.drawImage(canvas, 0, 0);
+  out.toBlob(b => { if (b) download(fileBase() + (view === 'root' ? '-roots' : '-canopy') + '.png', b); }, 'image/png');
 }
 
 /* ======================= shared map (username + catchphrase) =======================
