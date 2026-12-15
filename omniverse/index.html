@@ -465,7 +465,7 @@ const canvas = $('#cv'), ctx = canvas.getContext('2d');
    and shimmers without touching the map itself. It pauses when the tab is hidden, and holds still for
    people who have asked their system for reduced motion. */
 const bgCanvas = $('#bg'), bgx = bgCanvas.getContext('2d');
-const web = { key:'', layers:[], dots:null, sparks:[], m:0, s:0.6, t0:performance.now(), last:0, raf:0, job:0 };
+const web = { key:'', layers:[], dots:null, sparks:[], bake:'', s:0.6, t0:performance.now(), last:0, raf:0, job:0 };
 const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches:false };
 function rand32(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -500,13 +500,37 @@ function worley3(x, y, seed, out){
   }
   out[0] = f1; out[1] = f2; out[2] = f3;
 }
-/* Builds the web for the current window size. The heavy part runs in small slices between frames so
-   the page never freezes; the old web (if any) keeps drifting until the new one is ready. */
+/* On the website the web is drawn ahead of time and loaded as three images (see omniverse/web/), which is
+   nearly instant. Opened as a plain file, or if those images can't load, it's worked out here instead:
+   built for the window size in small slices between frames so the page never freezes. */
+const BAKED = { w:3200, h:2000, files:['web/layer0.webp?v=1', 'web/layer1.webp?v=1', 'web/dots.webp?v=1'], sparks:'web/sparks.json?v=1' };   // bump v when re-baking
+function loadBakedWeb(){
+  if (location.protocol !== 'http:' && location.protocol !== 'https:'){ web.bake = 'failed'; return; }
+  web.bake = 'loading';
+  const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  Promise.all([...BAKED.files.map(img), fetch(BAKED.sparks).then(r => { if (!r.ok) throw 0; return r.json(); })])
+    .then(([l0, l1, dots, sparks]) => {
+      web.job++;                                       // stop any build in progress
+      Object.assign(web, { bake:'ok', layers:[l0, l1], dots, sparks, fw:BAKED.w, fh:BAKED.h, readyAt:performance.now() });
+      if (!web.raf) drawWeb(performance.now());
+    })
+    .catch(() => { web.bake = 'failed'; web.key = ''; if (!web.raf) drawWeb(performance.now()); });
+}
 function buildWeb(){
+  if (web.bake === 'ok' || web.bake === 'loading') return;
   const key = W + 'x' + H;
   if (key === web.key) return; web.key = key;
-  const job = ++web.job, m = Math.round(Math.max(W, H) * 0.12), s = web.s;
-  const FW = W + 2*m, FH = H + 2*m, w = Math.ceil(FW*s), h = Math.ceil(FH*s);
+  const m = Math.round(Math.max(W, H) * 0.12);
+  computeWeb(W + 2*m, H + 2*m, r => {
+    if (web.bake === 'ok') return;
+    Object.assign(web, r, { fw:W + 2*m, fh:H + 2*m, readyAt:performance.now() });
+    if (!web.raf) drawWeb(performance.now());      // when the animation isn't running (reduced motion), show it once now
+  });
+}
+/* Works out the web for a field FW x FH (CSS pixels) and hands back {layers, dots, sparks}. */
+function computeWeb(FW, FH, done){
+  const job = ++web.job, s = web.s;
+  const w = Math.ceil(FW*s), h = Math.ceil(FH*s);
   const dens = new Float32Array(w*h), knot = new Float32Array(w*h), fine2 = new Float32Array(w*h);
   // scales of the web in CSS pixels: big walls, medium walls, fine threads, and the finest fuzz
   const oct = [{c:330, wt:1.0, th:0.035, seed:11}, {c:120, wt:0.7, th:0.06, seed:23}, {c:52, wt:0.62, th:0.1, seed:37}, {c:20, wt:0.45, th:0.14, seed:41}];
@@ -545,7 +569,7 @@ function buildWeb(){
       const r = (hue ? 34 : 16) + t*t*(hue ? 140 : 100) + kn*170, g = 12 + t*t*80 + kn*150, b = 40 + t*140 + kn*130;
       return [Math.min(255, r), Math.min(255, g), Math.min(255, b), a];
     };
-    web.layers = [0, 1].map(li => {
+    const layers = [0, 1].map(li => {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const g = c.getContext('2d'), img = g.createImageData(w, h), D = img.data;
       for (let i = 0; i < w*h; i++){
@@ -567,16 +591,14 @@ function buildWeb(){
       const sz = kn > 0.4 && rnd() < 0.3 ? 2 : rnd() < 0.15 ? 1.5 : 1;
       dg.fillRect(x, y, sz, sz);
     }
-    web.dots = dc;
     // a few hundred specks at and near the knots twinkle on their own
-    web.sparks = [];
-    for (let n = 0; n < 40000 && web.sparks.length < 320; n++){
+    const sparks = [];
+    for (let n = 0; n < 40000 && sparks.length < 320; n++){
       const x = rnd() * FW, y = rnd() * FH, i = Math.min(h-1, y*s|0)*w + Math.min(w-1, x*s|0);
       if (dens[i] < 0.9 || rnd() > knot[i] + 0.08) continue;
-      web.sparks.push({ x, y, ph:rnd()*Math.PI*2, sp:0.4 + rnd()*1.1, sz:2 + rnd()*3.5, col:rnd() < 0.6 ? 'white' : 'rose' });
+      sparks.push({ x, y, ph:rnd()*Math.PI*2, sp:0.4 + rnd()*1.1, sz:2 + rnd()*3.5, col:rnd() < 0.6 ? 'white' : 'rose' });
     }
-    web.m = m; web.fw = FW; web.fh = FH; web.readyAt = performance.now();
-    if (!web.raf) drawWeb(performance.now());      // when the animation isn't running (reduced motion), show it once now
+    done({ layers, dots:dc, sparks });
   };
   slice();
 }
@@ -591,30 +613,32 @@ function drawWeb(now){
   bgx.fillStyle = '#000'; bgx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
   if (!doc || !doc.settings.stars) return;
   buildWeb();
-  const t = (reduceMotion.matches ? 0 : now - web.t0) / 1000, m = web.m;
+  const t = (reduceMotion.matches ? 0 : now - web.t0) / 1000;
   bgx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // the whole web drifts on a slow loop; the two colour layers sway a few pixels apart and take turns
   // being brightest, and the galaxies on top fade in and out a little, so it shifts and shimmers
   if (!web.layers.length) return;
-  const sx = web.fw / web.layers[0].width, sy = web.fh / web.layers[0].height;
+  // the field is bigger than the window; k scales it up if a window is even bigger than that
+  const k = Math.max(1, (W + 240) / web.fw, (H + 240) / web.fh), FWk = web.fw * k, FHk = web.fh * k;
+  const mx = (FWk - W) / 2, my = (FHk - H) / 2, amp = Math.min(mx, my, 200) * 0.6;
   const fade = reduceMotion.matches ? 1 : Math.min(1, (now - (web.readyAt || 0)) / 1500);   // fades in when first built
-  const cx = -m + Math.sin(t * 2*Math.PI / 140) * m * 0.6, cy = -m + Math.cos(t * 2*Math.PI / 190) * m * 0.6;
+  const cx = -mx + Math.sin(t * 2*Math.PI / 140) * amp, cy = -my + Math.cos(t * 2*Math.PI / 190) * amp;
   web.off = [cx, cy];
   bgx.globalCompositeOperation = 'source-over';
   web.layers.forEach((c, i) => {
     const dx = cx + Math.sin(t*0.37 + i*2.1) * 3, dy = cy + Math.cos(t*0.29 + i*1.7) * 3;
     bgx.globalAlpha = fade * (i === 0 ? 0.36 : 0.1 + 0.22 * Math.pow(0.5 + 0.5*Math.sin(t*0.45), 2));
-    bgx.drawImage(c, dx, dy, c.width * sx, c.height * sy);
+    bgx.drawImage(c, dx, dy, FWk, FHk);
     if (i === 0) bgx.globalCompositeOperation = 'lighter';
   });
-  if (web.dots){ bgx.globalAlpha = fade * (0.38 + 0.12*Math.sin(t*0.6)); bgx.drawImage(web.dots, cx, cy); }
+  if (web.dots){ bgx.globalAlpha = fade * (0.38 + 0.12*Math.sin(t*0.6)); bgx.drawImage(web.dots, cx, cy, FWk, FHk); }
   // twinkling specks ride along with the first layer
   const [ox, oy] = web.off;
   for (const p of web.sparks){
     const a = Math.pow(0.5 + 0.5*Math.sin(t*p.sp*2 + p.ph), 6);
     if (a < 0.03) continue;
     bgx.globalAlpha = fade * a * 0.6;
-    bgx.drawImage(webSprites[p.col], ox + p.x - p.sz, oy + p.y - p.sz, p.sz*2, p.sz*2);
+    bgx.drawImage(webSprites[p.col], ox + p.x*k - p.sz, oy + p.y*k - p.sz, p.sz*2, p.sz*2);
   }
   bgx.globalAlpha = 1; bgx.globalCompositeOperation = 'source-over';
 }
@@ -2706,6 +2730,7 @@ new ResizeObserver(resize).observe($('#stage'));
     if (s){ doc = normalize(JSON.parse(s)); restored = true; }
   } catch (e){ doc = null; }
   if (!doc) doc = exampleDoc();
+  loadBakedWeb();
   computeLayout(); resetHistory(); resize(); refreshAll(); setTool('select'); setView('root');
   requestAnimationFrame(() => { resize(); fit(); });
   cloudStart().then(on => { if (!on && restored) toast('Restored your last session from this browser.'); })
