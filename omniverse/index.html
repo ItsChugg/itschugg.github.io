@@ -254,7 +254,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
 
 /* ======================= constants & helpers ======================= */
 const FORMAT = 'omniverse-map';
-const FORMAT_VERSION = 5;   // 4: markers, 5: marker text size
+const FORMAT_VERSION = 6;   // 4: markers, 5: marker text size, 6: multiverse colour inheritance
 const AUTOSAVE_KEY = 'omniverse-map-autosave-v1';
 const TIERS = [
   {name:'Insignificant', r:7,  w:3.5},
@@ -338,7 +338,7 @@ function makeMultiverse(o){
   const names = new Set(doc.multiverses.map(m=>m.name));
   let n = doc.multiverses.length + 1; while (names.has('Multiverse '+n)) n++;
   return Object.assign({ id:uid('m'), name:'Multiverse '+n,
-    color:PALETTE[(doc.multiverses.length*5+2) % PALETTE.length], x:0, y:0, rotation:0, notes:'', rings:false, ringGap:1 }, o);
+    color:PALETTE[(doc.multiverses.length*5+2) % PALETTE.length], x:0, y:0, rotation:0, notes:'', rings:false, ringGap:1, inheritColor:true }, o);
 }
 
 /* Cleans up anything loaded from a file so the rest of the program can trust it. */
@@ -368,7 +368,8 @@ function normalize(raw){
     x: num(m.x,0), y: num(m.y,0), rotation: num(m.rotation,0),
     notes: typeof m.notes==='string' ? m.notes : '',
     rings: !!m.rings,                                   // time rings are off unless turned on for this multiverse
-    ringGap: clamp(num(m.ringGap, 1), 0.01, 1e6)        // time between rings
+    ringGap: clamp(num(m.ringGap, 1), 0.01, 1e6),       // time between rings
+    inheritColor: m.inheritColor !== false              // its universes take its colour (on unless switched off)
   }));
   const mvIds = new Set(d.multiverses.map(m=>m.id));
   const us = Array.isArray(raw.universes) ? raw.universes : [];
@@ -464,7 +465,7 @@ const canvas = $('#cv'), ctx = canvas.getContext('2d');
    and shimmers without touching the map itself. It pauses when the tab is hidden, and holds still for
    people who have asked their system for reduced motion. */
 const bgCanvas = $('#bg'), bgx = bgCanvas.getContext('2d');
-const web = { key:'', layers:[], sparks:[], m:0, s:0.6, t0:performance.now(), last:0, raf:0 };
+const web = { key:'', layers:[], dots:null, sparks:[], m:0, s:0.6, t0:performance.now(), last:0, raf:0, job:0 };
 const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches:false };
 function rand32(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -475,78 +476,109 @@ function glowSprite(r, g, b){
   gr.addColorStop(0.6, `rgba(${r},${g},${b},.08)`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
   x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c;
 }
-const webSprites = { blue: glowSprite(120,160,255), violet: glowSprite(175,120,255), rose: glowSprite(255,150,215), white: glowSprite(255,240,250) };
+const webSprites = { white: glowSprite(255,240,250), rose: glowSprite(255,160,220), blue: glowSprite(150,180,255) };
+/* Hashing and smooth noise for the web. */
+function hash2(ix, iy, seed){
+  let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 982451653) | 0;
+  h = Math.imul(h ^ h >>> 13, 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296;
+}
+function vnoise(x, y, seed){
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, sx = fx*fx*(3-2*fx), sy = fy*fy*(3-2*fy);
+  const a = hash2(ix, iy, seed), b = hash2(ix+1, iy, seed), c = hash2(ix, iy+1, seed), d = hash2(ix+1, iy+1, seed);
+  return a + (b-a)*sx + (c-a)*sy + (a-b-c+d)*sx*sy;
+}
+/* Distances to the nearest three cell points (Worley noise). Cell walls, where the nearest two are about
+   equally far, are the filaments; corners, where three meet, are the knots; the cell middles are voids. */
+function worley3(x, y, seed, out){
+  const ix = Math.floor(x), iy = Math.floor(y);
+  let f1 = 9, f2 = 9, f3 = 9;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++){
+    const cx = ix + i, cy = iy + j;
+    const px = cx + hash2(cx, cy, seed), py = cy + hash2(cx, cy, seed + 7);
+    const d = Math.hypot(px - x, py - y);
+    if (d < f1){ f3 = f2; f2 = f1; f1 = d; } else if (d < f2){ f3 = f2; f2 = d; } else if (d < f3) f3 = d;
+  }
+  out[0] = f1; out[1] = f2; out[2] = f3;
+}
+/* Builds the web for the current window size. The heavy part runs in small slices between frames so
+   the page never freezes; the old web (if any) keeps drifting until the new one is ready. */
 function buildWeb(){
   const key = W + 'x' + H;
   if (key === web.key) return; web.key = key;
-  const rnd = rand32(31415926), m = Math.round(Math.max(W, H) * 0.12), s = web.s;   // margin so drifting never shows an edge
-  const FW = W + 2*m, FH = H + 2*m;                                                    // the field, in CSS pixels
-  web.m = m;
-  // knots on a jittered grid, so they spread evenly but don't look tiled
-  const cell = 200, nodes = [];
-  for (let gy = -0.5; gy < FH/cell + 0.5; gy++) for (let gx = -0.5; gx < FW/cell + 0.5; gx++){
-    if (rnd() < 0.18) continue;                                                        // leave some voids
-    nodes.push({ x:(gx + 0.15 + rnd()*0.7)*cell, y:(gy + 0.15 + rnd()*0.7)*cell, w:0.35 + Math.pow(rnd(), 2.2)*1.6 });
-  }
-  // each knot joins its nearest few neighbours with a gently bowed filament
-  const edges = [], seen = new Set();
-  nodes.forEach((a, i) => {
-    const near = nodes.map((b, j) => ({ j, d:Math.hypot(a.x-b.x, a.y-b.y) })).filter(o => o.j !== i).sort((p, q) => p.d - q.d);
-    const n = 2 + (rnd() < 0.5 ? 1 : 0) + (a.w > 1.1 ? 1 : 0);
-    for (const o of near.slice(0, n)){
-      if (o.d > cell * 1.9) continue;
-      const k = Math.min(i, o.j) + ',' + Math.max(i, o.j); if (seen.has(k)) continue; seen.add(k);
-      const b = nodes[o.j];
-      edges.push({ a, b, bow:(rnd() - 0.5) * 0.45, w:Math.min(a.w, b.w) * (0.6 + rnd()*0.6) });
-    }
-  });
-  const pt = (e, t) => {                         // a point along a filament (quadratic curve)
-    const mx = (e.a.x + e.b.x)/2 - (e.b.y - e.a.y)*e.bow, my = (e.a.y + e.b.y)/2 + (e.b.x - e.a.x)*e.bow, u = 1 - t;
-    return [u*u*e.a.x + 2*u*t*mx + t*t*e.b.x, u*u*e.a.y + 2*u*t*my + t*t*e.b.y];
-  };
-  // three layers share the same web but scatter their galaxies differently and lean to different colours;
-  // fading between them is what makes the filaments shimmer
-  const tints = [['blue','violet'], ['violet','rose'], ['blue','white']];
-  web.layers = tints.map((tint, li) => {
-    const c = document.createElement('canvas'); c.width = Math.ceil(FW*s); c.height = Math.ceil(FH*s);
-    const g = c.getContext('2d'); g.scale(s, s); g.globalCompositeOperation = 'lighter';
-    const r2 = rand32(2718 + li*101);
-    // faint haze around the biggest knots
-    for (const n of nodes) if (n.w > 0.9){
-      const R = 90 + n.w*90, gr = g.createRadialGradient(n.x, n.y, 0, n.x, n.y, R);
-      gr.addColorStop(0, li === 1 ? 'rgba(120,60,170,.10)' : 'rgba(50,80,170,.10)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr; g.fillRect(n.x - R, n.y - R, R*2, R*2);
-    }
-    for (const e of edges){
-      const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y), count = Math.round(len * (0.35 + e.w*0.25));
-      // the soft body of the filament
-      g.globalAlpha = 0.05 + 0.05*e.w; g.lineWidth = 10 + 10*e.w; g.lineCap = 'round';
-      g.strokeStyle = li === 1 ? 'rgb(150,100,240)' : 'rgb(90,130,240)';
-      g.beginPath(); g.moveTo(e.a.x, e.a.y);
-      g.quadraticCurveTo((e.a.x + e.b.x)/2 - (e.b.y - e.a.y)*e.bow, (e.a.y + e.b.y)/2 + (e.b.x - e.a.x)*e.bow, e.b.x, e.b.y); g.stroke();
-      // galaxies strung along it, thicker near the knots
-      for (let i = 0; i < count; i++){
-        const t = r2(), [x, y] = pt(e, t), spread = (4 + 10*e.w) * (0.4 + 0.6*Math.sin(Math.PI*t));
-        const ang = r2()*Math.PI*2, rr = Math.abs(r2() + r2() - 1) * spread;
-        const sz = 2 + r2()*4 + e.w*2;
-        g.globalAlpha = 0.18 + r2()*0.35;
-        g.drawImage(webSprites[tint[r2() < 0.7 ? 0 : 1]], x + Math.cos(ang)*rr - sz/2, y + Math.sin(ang)*rr - sz/2, sz, sz);
+  const job = ++web.job, m = Math.round(Math.max(W, H) * 0.12), s = web.s;
+  const FW = W + 2*m, FH = H + 2*m, w = Math.ceil(FW*s), h = Math.ceil(FH*s);
+  const dens = new Float32Array(w*h), knot = new Float32Array(w*h), fine2 = new Float32Array(w*h);
+  // scales of the web in CSS pixels: big walls, medium walls, fine threads, and the finest fuzz
+  const oct = [{c:330, wt:1.0, th:0.035, seed:11}, {c:120, wt:0.7, th:0.06, seed:23}, {c:52, wt:0.62, th:0.1, seed:37}, {c:20, wt:0.45, th:0.14, seed:41}];
+  const tmp = [0,0,0];
+  let row = 0;
+  const slice = () => {
+    if (job !== web.job) return;                       // a newer size took over
+    const until = performance.now() + 10;
+    for (; row < h && performance.now() < until; row++){
+      for (let col = 0; col < w; col++){
+        const X = col / s, Y = row / s;
+        // bend the walls so they curve like the real thing
+        const wx = X + (vnoise(X/260, Y/260, 5) - 0.5) * 140, wy = Y + (vnoise(X/260, Y/260, 9) - 0.5) * 140;
+        let d = 0, k = 0, f = 0;
+        for (let o = 0; o < oct.length; o++){
+          const O = oct[o];
+          worley3(wx / O.c, wy / O.c, O.seed, tmp);
+          const wall = Math.exp(-(tmp[1] - tmp[0]) / O.th);
+          // finer threads mostly show up near bigger walls, like matter draining off the voids
+          const near = o === 0 ? 1 : Math.min(1, (o === 1 ? 0.5 : 0.7) + d * 1.1);
+          d += O.wt * wall * near;
+          if (o <= 1) k += (o === 0 ? 1 : 0.5) * Math.exp(-(tmp[2] - tmp[0]) / (O.th * 2.2)) * wall;
+          if (o === 3){ worley3(wx / O.c + 31.7, wy / O.c - 12.3, 77, tmp); f = 0.35 * Math.exp(-(tmp[1] - tmp[0]) / O.th) * near; }
+        }
+        const i = row*w + col; dens[i] = d; knot[i] = k; fine2[i] = d + f;   // the second layer has an extra veil of fuzz
       }
     }
-    // the knots themselves
-    for (const n of nodes){
-      const sz = 14 + n.w*26;
-      g.globalAlpha = 0.35 + 0.25*n.w; g.drawImage(webSprites[tint[1]], n.x - sz, n.y - sz, sz*2, sz*2);
-      g.globalAlpha = 0.55; g.drawImage(webSprites.white, n.x - sz*0.3, n.y - sz*0.3, sz*0.6, sz*0.6);
+    if (row < h){ setTimeout(slice, 0); return; }
+    finish();
+  };
+  const finish = () => {
+    // two colour layers from the same structure; fading between them makes it shimmer
+    const ramp = (v, kn, hue) => {
+      const t = Math.min(1, v / 1.6), a = 0.45 + 0.55*Math.min(1, t*1.3);
+      // void navy -> deep blue -> blue/violet -> soft white-pink at the knots
+      const r = (hue ? 34 : 16) + t*t*(hue ? 140 : 100) + kn*170, g = 12 + t*t*80 + kn*150, b = 40 + t*140 + kn*130;
+      return [Math.min(255, r), Math.min(255, g), Math.min(255, b), a];
+    };
+    web.layers = [0, 1].map(li => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'), img = g.createImageData(w, h), D = img.data;
+      for (let i = 0; i < w*h; i++){
+        const v = li ? fine2[i] : dens[i], kn = Math.min(1, knot[i] * 1.6);
+        const [r, gg, b, a] = ramp(v, kn, li);
+        D[i*4] = r; D[i*4+1] = gg; D[i*4+2] = b; D[i*4+3] = Math.round(255 * Math.min(1, a * 0.9 + kn * 0.4));
+      }
+      g.putImageData(img, 0, 0); return c;
+    });
+    // countless faint galaxies, packed where the web is densest, drawn sharp on top
+    const dc = document.createElement('canvas'); dc.width = FW; dc.height = FH;
+    const dg = dc.getContext('2d'), rnd = rand32(4242);
+    const tries = Math.round(FW * FH / 7);
+    for (let n = 0; n < tries; n++){
+      const x = rnd() * FW, y = rnd() * FH, i = Math.min(h-1, y*s|0)*w + Math.min(w-1, x*s|0), v = dens[i];
+      if (rnd() > v*0.5) continue;
+      const kn = knot[i], a = Math.min(0.85, 0.08 + v*0.2 + kn*0.55);
+      dg.fillStyle = kn > 0.25 ? `rgba(255,232,245,${a})` : rnd() < 0.5 ? `rgba(190,200,255,${a})` : `rgba(205,170,255,${a})`;
+      const sz = kn > 0.4 && rnd() < 0.3 ? 2 : rnd() < 0.15 ? 1.5 : 1;
+      dg.fillRect(x, y, sz, sz);
     }
-    return c;
-  });
-  // specks that twinkle on their own, mostly along filaments
-  web.sparks = [];
-  for (let i = 0; i < Math.min(260, edges.length*4); i++){
-    const e = edges[Math.floor(rnd()*edges.length)], [x, y] = pt(e, rnd());
-    web.sparks.push({ x:x + (rnd()-0.5)*8, y:y + (rnd()-0.5)*8, ph:rnd()*Math.PI*2, sp:0.4 + rnd()*1.1, sz:2 + rnd()*3.5, col:rnd() < 0.6 ? 'white' : 'rose' });
-  }
+    web.dots = dc;
+    // a few hundred specks at and near the knots twinkle on their own
+    web.sparks = [];
+    for (let n = 0; n < 40000 && web.sparks.length < 320; n++){
+      const x = rnd() * FW, y = rnd() * FH, i = Math.min(h-1, y*s|0)*w + Math.min(w-1, x*s|0);
+      if (dens[i] < 0.9 || rnd() > knot[i] + 0.08) continue;
+      web.sparks.push({ x, y, ph:rnd()*Math.PI*2, sp:0.4 + rnd()*1.1, sz:2 + rnd()*3.5, col:rnd() < 0.6 ? 'white' : 'rose' });
+    }
+    web.m = m; web.fw = FW; web.fh = FH; web.readyAt = performance.now();
+    if (!web.raf) drawWeb(performance.now());      // when the animation isn't running (reduced motion), show it once now
+  };
+  slice();
 }
 function sizeBg(){
   const w = Math.round(W*DPR), h = Math.round(H*DPR);
@@ -559,24 +591,29 @@ function drawWeb(now){
   bgx.fillStyle = '#000'; bgx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
   if (!doc || !doc.settings.stars) return;
   buildWeb();
-  const t = (reduceMotion.matches ? 0 : now - web.t0) / 1000, m = web.m, s = web.s;
+  const t = (reduceMotion.matches ? 0 : now - web.t0) / 1000, m = web.m;
   bgx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  bgx.globalCompositeOperation = 'lighter';
-  // the whole web drifts on a slow loop; each layer sways a few pixels off it and they take turns
-  // being brightest, so the filaments seem to shift and shimmer without doubling up
+  // the whole web drifts on a slow loop; the two colour layers sway a few pixels apart and take turns
+  // being brightest, and the galaxies on top fade in and out a little, so it shifts and shimmers
+  if (!web.layers.length) return;
+  const sx = web.fw / web.layers[0].width, sy = web.fh / web.layers[0].height;
+  const fade = reduceMotion.matches ? 1 : Math.min(1, (now - (web.readyAt || 0)) / 1500);   // fades in when first built
   const cx = -m + Math.sin(t * 2*Math.PI / 140) * m * 0.6, cy = -m + Math.cos(t * 2*Math.PI / 190) * m * 0.6;
   web.off = [cx, cy];
+  bgx.globalCompositeOperation = 'source-over';
   web.layers.forEach((c, i) => {
-    const dx = cx + Math.sin(t*0.37 + i*2.1) * 3.5, dy = cy + Math.cos(t*0.29 + i*1.7) * 3.5;
-    const a = 0.12 + 0.2 * Math.pow(0.5 + 0.5*Math.sin(t*0.45 + i*2.09), 2);
-    bgx.globalAlpha = a; bgx.drawImage(c, dx, dy, c.width / s, c.height / s);
+    const dx = cx + Math.sin(t*0.37 + i*2.1) * 3, dy = cy + Math.cos(t*0.29 + i*1.7) * 3;
+    bgx.globalAlpha = fade * (i === 0 ? 0.36 : 0.1 + 0.22 * Math.pow(0.5 + 0.5*Math.sin(t*0.45), 2));
+    bgx.drawImage(c, dx, dy, c.width * sx, c.height * sy);
+    if (i === 0) bgx.globalCompositeOperation = 'lighter';
   });
+  if (web.dots){ bgx.globalAlpha = fade * (0.38 + 0.12*Math.sin(t*0.6)); bgx.drawImage(web.dots, cx, cy); }
   // twinkling specks ride along with the first layer
   const [ox, oy] = web.off;
   for (const p of web.sparks){
     const a = Math.pow(0.5 + 0.5*Math.sin(t*p.sp*2 + p.ph), 6);
     if (a < 0.03) continue;
-    bgx.globalAlpha = a * 0.75;
+    bgx.globalAlpha = fade * a * 0.6;
     bgx.drawImage(webSprites[p.col], ox + p.x - p.sz, oy + p.y - p.sz, p.sz*2, p.sz*2);
   }
   bgx.globalAlpha = 1; bgx.globalCompositeOperation = 'source-over';
@@ -590,6 +627,8 @@ function webLoop(now){
 function startWeb(){ if (!web.raf){ drawWeb(performance.now()); web.raf = requestAnimationFrame(webLoop); } }
 
 const U = id => doc.universes.find(u=>u.id===id);
+/* The colour a universe is drawn in: its multiverse's, when that multiverse passes its colour down. */
+function colorOf(u){ const m = u.multiverseId ? M(u.multiverseId) : null; return m && m.inheritColor ? m.color : u.color; }
 const M = id => doc.multiverses.find(m=>m.id===id);
 const isSel = (type,id) => selection.some(s=>s.type===type && s.id===id);
 const labelOf = u => (u.tag ? u.tag + ' ' : '') + u.name;
@@ -621,6 +660,7 @@ function reconcileTimes(d){
   } else d.markers = [];
 }
 const MARKER_MAX = 120, MARKER_SIZE = 11;   // longest text, default text size (px)
+const CANOPY_R = 12;    // every universe is the same size in canopy view
 function computeLayout(){
   reconcileTimes(doc);
   const S = doc.settings, scale = S.scale;
@@ -700,7 +740,7 @@ function computeLayout(){
     const span = (te - tb) * scale;
     const N = Math.max(10, Math.min(260, Math.ceil(span/5)));
     const easeLen = Math.min(1, 90/Math.max(1,span));
-    const own = hexToRgb(u.color);
+    const own = hexToRgb(colorOf(u));
     const samples = new Array(N+1);
     for (let i=0; i<=N; i++){
       const s = i/N, t = tb + (te-tb)*s, r = t*scale;
@@ -726,7 +766,7 @@ function computeLayout(){
       if (smp.w > maxW) maxW = smp.w;
     }
     const imp = Math.sqrt(subLenOf(u)/maxSub);
-    Object.assign(info, {tb, te, samples, tip:samples[N], maxW, imp, r: 6 + 14*imp, rank: rankName(imp)});
+    Object.assign(info, {tb, te, samples, tip:samples[N], maxW, imp, r: CANOPY_R, rank: rankName(imp)});
     g.maxT = Math.max(g.maxT, te);
     for (const c of kids.get(u.id)) build(c, info);
   }
@@ -1309,7 +1349,7 @@ function drawRoots(){
   // tips (present moment of each universe)
   for (const info of infos){
     const t = info.tip, tw = t.w;
-    ctx.fillStyle = info.u.color; ctx.beginPath(); ctx.arc(t.x, t.y, Math.max(tw*0.9, 2.5/z), 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = colorOf(info.u); ctx.beginPath(); ctx.arc(t.x, t.y, Math.max(tw*0.9, 2.5/z), 0, Math.PI*2); ctx.fill();
     if (isSel('u', info.u.id)){ ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5/z; ctx.beginPath(); ctx.arc(t.x, t.y, tw + 5/z, 0, Math.PI*2); ctx.stroke(); }
   }
   // labels in screen space so they stay readable at any zoom
@@ -1334,7 +1374,7 @@ function drawRoots(){
   }
   for (const m of marks){
     const hot = activeMarker === m.k.id || (hover && hover.part === 'marker' && hover.kid === m.k.id);
-    const col = mix(hexToRgb(m.info.u.color), [255,255,255], .55), r = hot ? 6.5 : 5;
+    const col = mix(hexToRgb(colorOf(m.info.u)), [255,255,255], .55), r = hot ? 6.5 : 5;
     ctx.beginPath(); ctx.moveTo(m.x, m.y - r); ctx.lineTo(m.x + r, m.y); ctx.lineTo(m.x, m.y + r); ctx.lineTo(m.x - r, m.y); ctx.closePath();
     ctx.fillStyle = '#070810'; ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = rgba(col, 1); ctx.stroke();
@@ -1359,7 +1399,7 @@ function drawRoots(){
       const cands = [];
       for (const d of [r, r + 14, r + 30])
         for (const a of [0, 0.6, -0.6, 1.2, -1.2, Math.PI/2, -Math.PI/2, 2.2, -2.2, Math.PI]) cands.push(dirCand(th + a, d));
-      drawLabel(lp, labelOf(info.u), uniFont, rgba(mix(hexToRgb(info.u.color),[255,255,255],.35), 1), sx, sy, cands);
+      drawLabel(lp, labelOf(info.u), uniFont, rgba(mix(hexToRgb(colorOf(info.u)),[255,255,255],.35), 1), sx, sy, cands);
     }
   }
   // marker text sits beside the root, on whichever side is clear
@@ -1367,7 +1407,7 @@ function drawRoots(){
     if (!m.k.text) continue;
     const cands = [];
     for (const d of [10, 18, 30]) for (const a of [Math.PI/2, -Math.PI/2, Math.PI/3, -Math.PI/3, 2*Math.PI/3, -2*Math.PI/3]) cands.push(dirCand(m.th + a, d));
-    drawLabel(lp, m.k.text, markerFont(m.k.size), rgba(mix(hexToRgb(m.info.u.color), [255,255,255], .7), 1), m.x, m.y, cands);
+    drawLabel(lp, m.k.text, markerFont(m.k.size), rgba(mix(hexToRgb(colorOf(m.info.u)), [255,255,255], .7), 1), m.x, m.y, cands);
   }
   // ring times go last and only where nothing else is in the way
   ctx.font = ringFont; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1476,11 +1516,11 @@ function drawBubbles(){
   const infos = [...L.uni.values()];
   // bubbles
   for (const info of infos){
-    const b = info.bubble, r = info.r, col = hexToRgb(info.u.color);
+    const b = info.bubble, r = info.r, col = hexToRgb(colorOf(info.u));
     ctx.fillStyle = rgba(col, 0.13); ctx.beginPath(); ctx.arc(b.x, b.y, r*1.55, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = '#070810'; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI*2); ctx.fill();
-    ctx.strokeStyle = info.u.color; ctx.lineWidth = Math.max(r*0.22, 1.2/z); ctx.stroke();
-    ctx.fillStyle = info.u.color; ctx.beginPath(); ctx.arc(b.x, b.y, r*0.22, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = colorOf(info.u); ctx.lineWidth = Math.max(r*0.22, 1.2/z); ctx.stroke();
+    ctx.fillStyle = colorOf(info.u); ctx.beginPath(); ctx.arc(b.x, b.y, r*0.22, 0, Math.PI*2); ctx.fill();
     const sel = isSel('u', info.u.id), hov = hover && hover.type==='u' && hover.id===info.u.id;
     if (sel || hov){
       ctx.strokeStyle = sel ? '#fff' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5/z;
@@ -1505,7 +1545,7 @@ function drawBubbles(){
       const cands = [];
       for (const d of [r, r + 12, r + 26])
         for (const a of [Math.PI/2, -Math.PI/2, 0, Math.PI, Math.PI/4, 3*Math.PI/4, -Math.PI/4, -3*Math.PI/4]) cands.push(dirCand(a, d));
-      drawLabel(lp, labelOf(info.u), uniFont, rgba(mix(hexToRgb(info.u.color),[255,255,255],.35), 1), sx, sy, cands);
+      drawLabel(lp, labelOf(info.u), uniFont, rgba(mix(hexToRgb(colorOf(info.u)),[255,255,255],.35), 1), sx, sy, cands);
     }
   }
 }
@@ -1871,7 +1911,7 @@ function refreshTree(){
 }
 function uRow(u, depth){
   return `<div class="row ${isSel('u',u.id)?'sel':''}" draggable="true" data-type="u" data-id="${esc(u.id)}" data-drop="u:${esc(u.id)}" style="padding-left:${10 + depth*14}px">
-    <span class="ring" style="border-color:${u.color}"></span><span class="nm">${esc(labelOf(u))}</span></div>`;
+    <span class="ring" style="border-color:${colorOf(u)}"></span><span class="nm">${esc(labelOf(u))}</span></div>`;
 }
 $('#tree').addEventListener('click', e => {
   const row = e.target.closest('.row'); if (!row) return;
@@ -2008,7 +2048,9 @@ function propsUniverse(el, u){
   el.innerHTML = `<h3>Universe</h3>
     <div class="two">
       <label>Tag / code<input data-k="tag" value="${esc(u.tag)}" placeholder="e.g. 1.2"></label>
-      <label>Colour<input data-k="color" type="color" value="${u.color}"></label>
+      ${(() => { const m = u.multiverseId ? M(u.multiverseId) : null; return m && m.inheritColor
+        ? `<label title="${esc(m.name)} passes its colour to its universes. Switch that off on the multiverse to pick a colour here.">Colour<input type="color" value="${m.color}" disabled></label>`
+        : `<label>Colour<input data-k="color" type="color" value="${u.color}"></label>`; })()}
     </div>
     <label>Name<input data-k="name" value="${esc(u.name)}"></label>
     <label>Multiverse<select id="pMv">${mvOpts}</select></label>
@@ -2089,6 +2131,7 @@ function propsMultiverse(el, m){
     <label>Name<input data-k="name" value="${esc(m.name)}"></label>
     <label>Colour<input data-k="color" type="color" value="${m.color}"></label>
     ${sliderNum('Rotate roots (degrees)', 'rotation', ((m.rotation%360)+360)%360, 0, 360, 1)}
+    <label class="chk"><input data-k="inheritColor" type="checkbox" ${m.inheritColor?'checked':''}> Universes use this colour</label>
     <label class="chk"><input data-k="rings" type="checkbox" ${m.rings?'checked':''}> Time rings (root view)</label>
     ${sliderNum('Time between rings', 'ringGap', m.ringGap, 0.1, 10, 0.1, {noMax:true})}
     <label>Notes<textarea data-k="notes">${esc(m.notes)}</textarea></label>
@@ -2102,7 +2145,7 @@ function propsMultiverse(el, m){
       <button id="pDel" class="danger" title="Remove the multiverse but keep its universes as standalone ones">Delete (keep universes)</button>
       <button id="pDelAll" class="danger">Delete with universes</button>
     </div>`;
-  bindFields(el, m, { fix: { ringGap: v => clamp(v, 0.01, 1e6) } });
+  bindFields(el, m, { fix: { ringGap: v => clamp(v, 0.01, 1e6) }, onInput: k => { if (k === 'inheritColor') refreshTree(); } });
   el.querySelector('#pAdd').onclick = () => { const u = addRoot(m); commit(); select('u', u.id); };
   el.querySelector('#pFocus').onclick = () => focusOn('m', m.id);
   el.querySelector('#pArrange').onclick = () => { autoArrange(m.id); commit(); refreshAll(); toast('Roots spread out evenly. Press Ctrl+Z to undo.'); };
