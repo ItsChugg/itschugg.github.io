@@ -660,7 +660,7 @@ function reconcileTimes(d){
   } else d.markers = [];
 }
 const MARKER_MAX = 120, MARKER_SIZE = 11;   // longest text, default text size (px)
-const CANOPY_R = 12;    // every universe is the same size in canopy view
+const CANOPY_R = 20;    // every universe is the same size in canopy view
 function computeLayout(){
   reconcileTimes(doc);
   const S = doc.settings, scale = S.scale;
@@ -1500,6 +1500,71 @@ function niceStep(x){
   return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p;
 }
 
+/* A universe in canopy view, drawn like the classic picture of the observable universe: a dark middle
+   scattered with galaxies, a grey haze of nearby superclusters, the cosmic web thickening toward the
+   edge in the universe's colour, and a glowing rim. Every universe gets its own layout from its seed.
+   Pictures are made once and kept. */
+const uniPicCache = new Map(), UNI_PIC = 256;
+function universePicture(hex, seed){
+  const key = hex + '|' + seed;
+  if (uniPicCache.has(key)) return uniPicCache.get(key);
+  const S = UNI_PIC, R = S/2, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), col = hexToRgb(hex), rnd = rand32(Math.floor(seed * 1000) + 7), sd = Math.floor(seed * 97) | 0;
+  g.save(); g.beginPath(); g.arc(R, R, R - 1, 0, Math.PI*2); g.clip();
+  // deep background with a faint grey band of nearby structure partway out
+  let gr = g.createRadialGradient(R, R, 0, R, R, R);
+  gr.addColorStop(0, '#040509'); gr.addColorStop(0.35, '#0b0d16'); gr.addColorStop(0.55, '#141722'); gr.addColorStop(0.75, '#0a0b12'); gr.addColorStop(1, '#06060a');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 7; i++){                     // soft swirls of haze
+    const a = rnd()*Math.PI*2, d = R*(0.25 + rnd()*0.35), x = R + Math.cos(a)*d, y = R + Math.sin(a)*d, rr = R*(0.18 + rnd()*0.22);
+    const hg = g.createRadialGradient(x, y, 0, x, y, rr); hg.addColorStop(0, 'rgba(150,160,190,.07)'); hg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = hg; g.fillRect(x - rr, y - rr, rr*2, rr*2);
+  }
+  // the cosmic web, only in the outer part, brightening toward the rim
+  const img = g.getImageData(0, 0, S, S), D = img.data, tmp = [0,0,0];
+  const tint = mix(col, [255,200,170], 0.25);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++){
+    const dx = x - R + 0.5, dy = y - R + 0.5, d = Math.hypot(dx, dy) / R;
+    if (d < 0.62 || d > 1) continue;
+    const ramp = Math.pow((d - 0.62) / 0.33, 1.6);
+    worley3(x / 12 + sd, y / 12, 61 + sd, tmp);
+    let w = Math.exp(-(tmp[1] - tmp[0]) / 0.09);
+    worley3(x / 5.3 + sd, y / 5.3, 67 + sd, tmp);
+    w += 0.5 * Math.exp(-(tmp[1] - tmp[0]) / 0.12);
+    const v = Math.min(1, w * ramp * 0.85), i = (y*S + x) * 4;
+    D[i] = Math.min(255, D[i] + tint[0]*v); D[i+1] = Math.min(255, D[i+1] + tint[1]*v); D[i+2] = Math.min(255, D[i+2] + tint[2]*v);
+  }
+  g.putImageData(img, 0, 0);
+  // faint stars everywhere
+  for (let i = 0; i < 640; i++){
+    const a = rnd()*Math.PI*2, d = Math.sqrt(rnd()) * R * 0.93, x = R + Math.cos(a)*d, y = R + Math.sin(a)*d;
+    g.fillStyle = `rgba(${rnd() < 0.3 ? '255,230,200' : '210,220,255'},${0.25 + rnd()*0.5})`; g.fillRect(x, y, rnd() < 0.85 ? 1 : 1.6, 1);
+  }
+  // galaxies: little tilted ovals with a glow, spirals blue-white, ellipticals gold, a few pink
+  for (let i = 0; i < 26; i++){
+    const a = rnd()*Math.PI*2, d = R * (0.16 + Math.pow(rnd(), 0.7) * 0.6), x = R + Math.cos(a)*d, y = R + Math.sin(a)*d;
+    const sz = 1.6 + rnd()*rnd()*7, tilt = rnd()*Math.PI, flat = 0.3 + rnd()*0.6, kind = rnd();
+    const gc = kind < 0.55 ? [190,210,255] : kind < 0.85 ? [255,215,150] : [255,170,210];
+    g.save(); g.translate(x, y); g.rotate(tilt); g.scale(1, flat);
+    const gg = g.createRadialGradient(0, 0, 0, 0, 0, sz*1.8);
+    gg.addColorStop(0, `rgba(255,250,240,.95)`); gg.addColorStop(0.25, `rgba(${gc},.6)`); gg.addColorStop(1, `rgba(${gc},0)`);
+    g.fillStyle = gg; g.beginPath(); g.arc(0, 0, sz*1.8, 0, Math.PI*2); g.fill();
+    g.restore();
+  }
+  g.restore();
+  // the rim: a glowing band in the universe's colour, then a crisp edge
+  g.globalCompositeOperation = 'lighter';
+  const rg = g.createRadialGradient(R, R, R*0.86, R, R, R);
+  rg.addColorStop(0, rgba(col, 0)); rg.addColorStop(0.7, rgba(mix(col, [255,120,90], 0.3), 0.55)); rg.addColorStop(0.92, rgba(col, 0.9)); rg.addColorStop(1, rgba(col, 0));
+  g.fillStyle = rg; g.beginPath(); g.arc(R, R, R, 0, Math.PI*2); g.fill();
+  g.globalCompositeOperation = 'source-over';
+  g.strokeStyle = rgba(mix(col, [0,0,0], 0.45), 1); g.lineWidth = 2.5; g.beginPath(); g.arc(R, R, R - 1.4, 0, Math.PI*2); g.stroke();
+  if (uniPicCache.size > 400) uniPicCache.clear();
+  uniPicCache.set(key, c);
+  return c;
+}
+
 function drawBubbles(){
   const S = doc.settings, z = cam.z;
   setWorld();
@@ -1514,13 +1579,19 @@ function drawBubbles(){
     ctx.stroke();
   }
   const infos = [...L.uni.values()];
-  // bubbles
+  // bubbles: each one a little picture of an observable universe
+  let budget = 3;                                  // pictures made per frame; the rest show a plain bubble until their turn
   for (const info of infos){
-    const b = info.bubble, r = info.r, col = hexToRgb(colorOf(info.u));
-    ctx.fillStyle = rgba(col, 0.13); ctx.beginPath(); ctx.arc(b.x, b.y, r*1.55, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#070810'; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI*2); ctx.fill();
-    ctx.strokeStyle = colorOf(info.u); ctx.lineWidth = Math.max(r*0.22, 1.2/z); ctx.stroke();
-    ctx.fillStyle = colorOf(info.u); ctx.beginPath(); ctx.arc(b.x, b.y, r*0.22, 0, Math.PI*2); ctx.fill();
+    const b = info.bubble, r = info.r, hex = colorOf(info.u), col = hexToRgb(hex);
+    ctx.fillStyle = rgba(col, 0.12); ctx.beginPath(); ctx.arc(b.x, b.y, r*1.35, 0, Math.PI*2); ctx.fill();
+    let pic = uniPicCache.get(hex + '|' + info.u.seed);
+    if (!pic && budget > 0){ budget--; pic = universePicture(hex, info.u.seed); }
+    if (pic) ctx.drawImage(pic, b.x - r, b.y - r, r*2, r*2);
+    else {
+      ctx.fillStyle = '#070810'; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = hex; ctx.lineWidth = Math.max(r*0.12, 1.2/z); ctx.stroke();
+      requestDraw();                       // come back for it next frame
+    }
     const sel = isSel('u', info.u.id), hov = hover && hover.type==='u' && hover.id===info.u.id;
     if (sel || hov){
       ctx.strokeStyle = sel ? '#fff' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5/z;
@@ -1531,7 +1602,7 @@ function drawBubbles(){
   const lp = new LabelPlacer();
   for (const info of infos){
     const [bx,by] = toScreen(info.bubble.x, info.bubble.y);
-    lp.addCircle(bx, by, info.r*1.55*z + 1);
+    lp.addCircle(bx, by, info.r*1.2*z + 1);
   }
   for (const g of L.groups){
     if (!g.mv) continue;
@@ -1541,7 +1612,7 @@ function drawBubbles(){
   if (S.labels){
     for (const info of infos){
       const [sx,sy] = toScreen(info.bubble.x, info.bubble.y);
-      const r = info.r*1.55*z + 3;
+      const r = info.r*1.2*z + 3;
       const cands = [];
       for (const d of [r, r + 12, r + 26])
         for (const a of [Math.PI/2, -Math.PI/2, 0, Math.PI, Math.PI/4, 3*Math.PI/4, -Math.PI/4, -3*Math.PI/4]) cands.push(dirCand(a, d));
