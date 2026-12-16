@@ -76,8 +76,12 @@ aside::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:4p
 footer{position:absolute;left:calc(250px + var(--gap)*2);right:calc(290px + var(--gap)*2);bottom:calc(var(--gap) + 58px);display:flex;justify-content:center;gap:10px;
   font:.72rem/1.4 var(--font);color:var(--dim);z-index:9;pointer-events:none;text-shadow:0 1px 3px #000,0 0 8px #000}
 footer #status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-footer #zoom{flex:none;color:var(--muted)}
+footer #zoom{flex:none;color:var(--muted);min-width:3.2em;text-align:right}
 footer #zoom::before{content:"Zoom ";color:var(--dim)}
+/* zoom slider for people without a scroll wheel; the footer itself lets clicks through to the map, this doesn't */
+footer .zoomer{flex:none;display:flex;align-items:center;gap:6px;pointer-events:auto;margin-top:-3px}
+footer .zoomer button{width:22px;height:22px;padding:0;border-radius:50%;font:600 13px/1 var(--font)}
+footer .zoomer input[type=range]{width:120px}
 
 /* ── Tree ── */
 .ptitle{font:600 .72rem var(--font);text-transform:uppercase;letter-spacing:.08em;color:var(--dim);padding:12px 16px 8px}
@@ -251,7 +255,8 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
 
   <aside id="right"></aside>
 
-  <footer><span id="status"></span><span id="zoom"></span></footer>
+  <footer><span id="status"></span><span id="zoom"></span>
+    <span class="zoomer"><button id="zOut" title="Zoom out (-)">−</button><input id="zSlider" type="range" min="0" max="1000" value="500" aria-label="Zoom"><button id="zIn" title="Zoom in (+)">+</button></span></footer>
 </div>
 <div id="modal" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <h3 id="mTitle"></h3><div id="mBody"></div>
@@ -1318,7 +1323,14 @@ function draw(){
   if (view === 'root') drawRoots(); else drawBubbles();
   drawGhost();
   $('#zoom').textContent = Math.round(cam.z*100) + '%';
+  if (document.activeElement !== $('#zSlider')) $('#zSlider').value = Math.round(zoomToSlider(cam.z));
 }
+/* Zoom slider and buttons in the bottom bar (for anyone without a scroll wheel). The slider is logarithmic,
+   so each step zooms by the same factor, and it zooms around the middle of the screen. */
+const ZOOM_MIN = 0.05, ZOOM_MAX = 8;
+function zoomToSlider(z){ return 1000 * Math.log(z / ZOOM_MIN) / Math.log(ZOOM_MAX / ZOOM_MIN); }
+function sliderToZoom(v){ return ZOOM_MIN * Math.pow(ZOOM_MAX / ZOOM_MIN, v / 1000); }
+function setZoom(z){ cam.z = clamp(z, ZOOM_MIN, ZOOM_MAX); requestDraw(); }
 
 function strokePath(info, pass){
   const sm = info.samples, z = cam.z;
@@ -1759,7 +1771,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   const before = toWorld(e);
-  cam.z = clamp(cam.z * Math.exp(-e.deltaY * 0.0015), 0.05, 8);
+  cam.z = clamp(cam.z * Math.exp(-e.deltaY * 0.0015), ZOOM_MIN, ZOOM_MAX);
   const after = toWorld(e);
   cam.x += before.x - after.x; cam.y += before.y - after.y;
   requestDraw();
@@ -1968,6 +1980,8 @@ window.addEventListener('keydown', e => {
   else if (k === 'k') setTool('marker');
   else if (k === 'c') setMvColors(!mvColors);
   else if (k === 'f') fit();
+  else if (k === '+' || k === '=') setZoom(cam.z * 1.25);
+  else if (k === '-' || k === '_') setZoom(cam.z / 1.25);
   else if (k === 'g'){ const ids = selection.filter(s=>s.type==='u').map(s=>s.id); if (ids.length){ const m = groupIntoNew(ids); commit(); select('m', m.id); } }
 });
 window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
@@ -2144,7 +2158,7 @@ function propsOmni(el){
     <div class="help">
       <b style="color:var(--text)">Root view</b> shows every universe as a root growing out of its multiverse's origin (the big bang). The further from the centre, the later in time. Where a root splits, a new universe was born, and the end of each root is that universe's present.<br><br>
       <b style="color:var(--text)">Canopy view</b> looks at the same roots head-on, so each universe is a circle inside its multiverse.<br><br>
-      <kbd>1</kbd>/<kbd>2</kbd> switch view · <kbd>V</kbd> select · <kbd>U</kbd> place universe · <kbd>M</kbd> place multiverse · <kbd>K</kbd> place marker · <kbd>F</kbd> fit · <kbd>G</kbd> group selected into a new multiverse · <kbd>Del</kbd> delete (<kbd>Shift</kbd>+<kbd>Del</kbd> also deletes branches) · <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> export · <kbd>Ctrl</kbd>+<kbd>O</kbd> import · <kbd>Ctrl</kbd>+<kbd>A</kbd> select all universes · scroll to zoom · right-drag or <kbd>Space</kbd>-drag to pan.<br><br>
+      <kbd>1</kbd>/<kbd>2</kbd> switch view · <kbd>V</kbd> select · <kbd>U</kbd> place universe · <kbd>M</kbd> place multiverse · <kbd>K</kbd> place marker · <kbd>F</kbd> fit · <kbd>+</kbd>/<kbd>-</kbd> zoom (or the slider at the bottom) · <kbd>C</kbd> multiverse colours · <kbd>G</kbd> group selected into a new multiverse · <kbd>Del</kbd> delete (<kbd>Shift</kbd>+<kbd>Del</kbd> also deletes branches) · <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> export · <kbd>Ctrl</kbd>+<kbd>O</kbd> import · <kbd>Ctrl</kbd>+<kbd>A</kbd> select all universes · scroll or use the zoom slider · right-drag or <kbd>Space</kbd>-drag to pan.<br><br>
       Changes save by themselves. Use <b style="color:var(--text)">Export</b> to keep a copy as a file, and <b style="color:var(--text)">Import</b> to bring one in.
     </div>`;
   bindFields(el, doc, {onInput:()=>updateButtons()});
@@ -2755,6 +2769,10 @@ $('#tUniverse').onclick = () => setTool('universe');
 $('#tMulti').onclick = () => setTool('multiverse');
 $('#tMarker').onclick = () => setTool('marker');
 $('#bFit').onclick = fit;
+$('#zSlider').addEventListener('input', e => setZoom(sliderToZoom(+e.target.value)));
+$('#zSlider').addEventListener('change', e => e.target.blur());
+$('#zIn').onclick = () => setZoom(cam.z * 1.25);
+$('#zOut').onclick = () => setZoom(cam.z / 1.25);
 window.addEventListener('beforeunload', e => {
   const unsaved = cloud.on && cloud.pending && cloud.editor && !cloud.leaving;
   if (cloud.on && cloud.pending && cloud.editor) saveDraft();
