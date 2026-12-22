@@ -1,42 +1,12 @@
 /* ==========================================================================
-   home.css: the itschu.gg homepage. The other pages use aero.css.
-
-   Three skies (dawn, sunset, night), one picked at random per visit by the
-   script in index.html's <head>. They are recolored versions of the aero.css
-   ocean photo ("Sea sky and clouds, Ibiza, Spain" by Joselodos, CC0).
-   Glass panels show a pre-blurred copy of the same sky pinned to the window,
-   which looks like a live blur but costs almost nothing to draw.
-
-   Images in /assets/home/ are cached by browsers for 30 days: give a changed
-   image a new file name.
+   home.css: layout of the itschu.gg homepage. Skies and glass are in sky.css,
+   which loads first. The other pages use aero.css.
    ========================================================================== */
-:root{
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable Display","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif;
-  --text:#fff; --dim:rgba(255,255,255,.86);
-  --shade:0 1px 2px rgba(0,14,44,.7),0 0 10px rgba(0,14,44,.5),0 0 24px rgba(0,14,44,.3);
-  --gap:clamp(12px,1.1vw,20px); --r:32px;
-  --tint:linear-gradient(180deg,rgba(46,18,66,.44),rgba(28,12,52,.54));
-  --sky:url("/assets/home/sky-sunset.webp"); --blurred:url("/assets/home/glass-sunset.webp");
-}
-[data-sky=dawn]{--sky:url("/assets/home/sky-dawn.webp");--blurred:url("/assets/home/glass-dawn.webp");--tint:linear-gradient(180deg,rgba(40,34,92,.46),rgba(26,24,74,.56))}
-[data-sky=night]{--sky:url("/assets/home/sky-night.webp");--blurred:url("/assets/home/glass-night.webp");--tint:linear-gradient(180deg,rgba(10,20,54,.34),rgba(6,12,38,.44))}
-*{box-sizing:border-box}
-html,body{margin:0}
+:root{--gap:clamp(12px,1.1vw,20px)}
 html{font-size:clamp(16px,.82vw,24px)}
-body{font-family:var(--font);color:var(--text);background:#1a1440;min-height:100dvh;-webkit-font-smoothing:antialiased;text-shadow:var(--shade)}
-.backdrop{position:fixed;inset:0;background:var(--sky) center 55%/cover no-repeat}
 a{color:inherit;text-decoration:none}
 h1,h2,h3,p,ul{margin:0;padding:0}
 ul{list-style:none}
-
-/* Glass: same trick as the live theme (a pre-blurred copy of the photo pinned to the window) */
-.glass{position:relative;isolation:isolate;border-radius:var(--r);
-  background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)),var(--tint),var(--blurred) center 55%/cover no-repeat fixed;
-  box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 0 24px rgba(255,255,255,.05),0 20px 50px -18px rgba(0,14,44,.5)}
-.glass::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;padding:1.25px;pointer-events:none;
-  background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(255,255,255,.18) 22%,rgba(255,255,255,.04) 50%,rgba(255,255,255,.18) 78%,rgba(255,255,255,.75));
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
-  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 
 .shell{position:relative;width:min(3000px,100%);min-height:100dvh;margin:auto;padding:clamp(16px,1.9vw,56px);
   display:grid;gap:var(--gap);grid-template-rows:auto minmax(33rem,1fr);align-content:center}
@@ -104,6 +74,5 @@ canvas{display:block}
   .work{grid-auto-rows:auto}.wiki{min-height:400px}.globe,.proj{grid-column:1/-1;height:340px}
   .reel{grid-template-columns:1fr}.game{min-height:170px}
 }
-/* Touch browsers handle pinned backgrounds badly, so they use a real blur */
-@media (hover:none){.glass{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)),var(--tint);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}.wiki{background:none}}
+@media (hover:none){.wiki{background:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

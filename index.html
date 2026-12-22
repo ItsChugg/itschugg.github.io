@@ -8,26 +8,13 @@
   <meta name="theme-color" content="#2e2a68" />
   <link rel="icon" href="/assets/icons/favicon.png?v=2" type="image/png" />
   <script>
-    // Pick a random sky before anything is drawn, never the same one twice in a row
-    (function () {
-      var skies = { dawn: '#4a70b6', sunset: '#2e2a68', night: '#050a1e' }, last;
-      try { last = localStorage.getItem('sky'); } catch (e) {}
-      var pick = Object.keys(skies).filter(function (s) { return s !== last; });
-      var sky = pick[Math.floor(Math.random() * pick.length)];
-      try { localStorage.setItem('sky', sky); } catch (e) {}
-      document.documentElement.dataset.sky = sky;
-      document.querySelector('meta[name=theme-color]').content = skies[sky];
-      ['sky-', 'glass-'].forEach(function (name) {
-        var l = document.createElement('link');
-        l.rel = 'preload'; l.as = 'image'; l.href = '/assets/home/' + name + sky + '.webp';
-        document.head.appendChild(l);
-      });
-      // The old wiki login kept a GitHub token in the browser. It's no longer used, so remove it.
-      try { localStorage.removeItem('wiki_session'); sessionStorage.removeItem('oauth_state'); } catch (e) {}
-    })();
+    // The old wiki login kept a GitHub token in the browser. It's no longer used, so remove it.
+    try { localStorage.removeItem('wiki_session'); sessionStorage.removeItem('oauth_state'); } catch (e) {}
   </script>
-  <link rel="stylesheet" href="/components/themes/home.css?v=48" />
-  <script src="/components/home.js?v=48" defer></script>
+  <script src="/components/sky.js?v=49"></script>
+  <link rel="stylesheet" href="/components/themes/sky.css?v=49" />
+  <link rel="stylesheet" href="/components/themes/home.css?v=49" />
+  <script src="/components/home.js?v=49" defer></script>
 </head>
 <body>
 
