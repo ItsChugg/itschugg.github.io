@@ -4,99 +4,75 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ItsChugg</title>
-  <meta name="description" content="ItsChugg's links: YouTube, Discord, X, Reddit, Steam, GitHub and everything else on itschu.gg." />
-  <meta name="theme-color" content="#4f8fd6" />
+  <meta name="description" content="ItsChugg's projects and links: the Evolutionary wiki, Planetscape, Project Projection, preserved Flash games, YouTube, Discord and more." />
+  <meta name="theme-color" content="#2e2a68" />
   <link rel="icon" href="/assets/icons/favicon.png?v=2" type="image/png" />
-  <link rel="preload" as="image" href="/assets/backgrounds/ocean-sky-blur.jpg" />
   <script>
-    // The old wiki login kept a GitHub token in the browser. It's no longer used, so remove it.
-    try { localStorage.removeItem('wiki_session'); sessionStorage.removeItem('oauth_state'); } catch (e) {}
+    // Pick a random sky before anything is drawn, never the same one twice in a row
+    (function () {
+      var skies = { dawn: '#4a70b6', sunset: '#2e2a68', night: '#050a1e' }, last;
+      try { last = localStorage.getItem('sky'); } catch (e) {}
+      var pick = Object.keys(skies).filter(function (s) { return s !== last; });
+      var sky = pick[Math.floor(Math.random() * pick.length)];
+      try { localStorage.setItem('sky', sky); } catch (e) {}
+      document.documentElement.dataset.sky = sky;
+      document.querySelector('meta[name=theme-color]').content = skies[sky];
+      ['sky-', 'glass-'].forEach(function (name) {
+        var l = document.createElement('link');
+        l.rel = 'preload'; l.as = 'image'; l.href = '/assets/home/' + name + sky + '.webp';
+        document.head.appendChild(l);
+      });
+      // The old wiki login kept a GitHub token in the browser. It's no longer used, so remove it.
+      try { localStorage.removeItem('wiki_session'); sessionStorage.removeItem('oauth_state'); } catch (e) {}
+    })();
   </script>
-  <link rel="stylesheet" href="/components/themes/aero.css?v=47" />
+  <link rel="stylesheet" href="/components/themes/home.css?v=48" />
+  <script src="/components/home.js?v=48" defer></script>
 </head>
 <body>
 
-  <!-- Blurred ocean and sky behind the glass -->
-  <div class="backdrop" aria-hidden="true"></div>
-
-  <main class="shell">
-
-    <!-- Profile and socials -->
-    <section class="glass pane" aria-labelledby="who">
-      <div class="identity">
-        <div class="orb">
-          <img src="/assets/profile_pictures/mizuiguess4-256.webp" width="116" height="116" alt="" />
-        </div>
-        <h1 id="who">ItsChugg</h1>
-      </div>
-
-      <h2 class="pane-title">Find me on</h2>
-      <ul class="socials">
-        <li>
-          <a class="pill" href="https://www.youtube.com/@ItsChugg" target="_blank" rel="noopener">
-            <span class="pill-icon"><img src="/assets/icons/youtube-round.svg" width="46" height="46" alt="" /></span>
-            <span class="pill-text"><span class="pill-name">YouTube</span><span class="pill-handle">@ItsChugg</span></span>
-            <span class="pill-arrow" aria-hidden="true">&rsaquo;</span>
-          </a>
-        </li>
-        <li>
-          <a class="pill" href="https://discord.gg/SZ6Cep8bmJ" target="_blank" rel="noopener">
-            <span class="pill-icon"><img src="/assets/icons/discord-round.svg" width="46" height="46" alt="" /></span>
-            <span class="pill-text"><span class="pill-name">Discord</span><span class="pill-handle">ItsChugg's Community</span></span>
-            <span class="pill-arrow" aria-hidden="true">&rsaquo;</span>
-          </a>
-        </li>
-        <li>
-          <a class="pill" href="https://x.com/ItsChugg_" target="_blank" rel="noopener">
-            <span class="pill-icon"><img src="/assets/icons/x-round.svg" width="46" height="46" alt="" /></span>
-            <span class="pill-text"><span class="pill-name">X</span><span class="pill-handle">@ItsChugg_</span></span>
-            <span class="pill-arrow" aria-hidden="true">&rsaquo;</span>
-          </a>
-        </li>
-        <li>
-          <a class="pill" href="https://www.reddit.com/user/ItsChugg/" target="_blank" rel="noopener">
-            <span class="pill-icon"><img src="/assets/icons/reddit-round.svg" width="46" height="46" alt="" /></span>
-            <span class="pill-text"><span class="pill-name">Reddit</span><span class="pill-handle">u/ItsChugg</span></span>
-            <span class="pill-arrow" aria-hidden="true">&rsaquo;</span>
-          </a>
-        </li>
-        <li>
-          <a class="pill" href="https://steamcommunity.com/id/ItsChugg/" target="_blank" rel="noopener">
-            <span class="pill-icon"><img src="/assets/icons/steam.png" width="46" height="46" alt="" /></span>
-            <span class="pill-text"><span class="pill-name">Steam</span><span class="pill-handle">ItsChugg</span></span>
-            <span class="pill-arrow" aria-hidden="true">&rsaquo;</span>
-          </a>
-        </li>
-        <li>
-          <a class="pill" href="https://github.com/ItsChugg" target="_blank" rel="noopener">
-            <span class="pill-icon"><img src="/assets/icons/github.png" width="46" height="46" alt="" /></span>
-            <span class="pill-text"><span class="pill-name">GitHub</span><span class="pill-handle">ItsChugg</span></span>
-            <span class="pill-arrow" aria-hidden="true">&rsaquo;</span>
-          </a>
-        </li>
-      </ul>
-    </section>
-
-    <div class="side">
-      <!-- Rest of the site -->
-      <nav class="glass pane" aria-labelledby="explore">
-        <h2 class="pane-title" id="explore">Around the site</h2>
-        <ul class="site-links">
-          <li><a class="tile" href="https://evolutionary.wiki/" target="_blank" rel="noopener"><strong>Evolutionary Wikipedia</strong><span>My Worldbuilding Project!</span></a></li>
-          <li><a class="tile" href="/planetscape/"><strong>Planetscape</strong><span>Put your Map on a Sphere!</span></a></li>
-          <li><a class="tile" href="/map-projection/"><strong>Project Projection</strong><span>Change the Projection of your Map!</span></a></li>
-          <li><a class="tile" href="/flash-games/"><strong>Flash Games</strong><span>Flash games I'm preserving!</span></a></li>
-        </ul>
-      </nav>
-
-      <!-- About -->
-      <section class="glass pane intro" aria-labelledby="about">
-        <h2 class="pane-title" id="about">Brief Introduction</h2>
-        <p>Hey there, I'm ItsChugg. I create content and manage projects, such as Worldbuilding, Livestreaming, Narration, and Video Editing. I'm a bit of a Jack of All Trades, and I like learning new things. Check out some of my social media, or see what I've fooled around with here on my site.</p>
-      </section>
+<div class="backdrop" aria-hidden="true"></div>
+<main class="shell">
+  <section class="glass hero">
+    <img class="orb" src="/assets/home/avatar.webp" alt="">
+    <div>
+      <h1>ItsChugg</h1>
+      <p>Hey there, I'm ItsChugg. I create content and manage projects, such as Worldbuilding, Livestreaming, Narration, and Video Editing. I'm a bit of a Jack of All Trades, and I like learning new things.</p>
     </div>
+    <ul class="socials" aria-label="Find me on">
+      <li><a class="pill" href="https://www.youtube.com/@ItsChugg" target="_blank" rel="noopener"><img src="/assets/icons/youtube-round.svg" alt=""><span><b>YouTube</b><small>@ItsChugg</small></span></a></li>
+      <li><a class="pill" href="https://discord.gg/SZ6Cep8bmJ" target="_blank" rel="noopener"><img src="/assets/icons/discord-round.svg" alt=""><span><b>Discord</b><small>ItsChugg's Community</small></span></a></li>
+      <li><a class="pill" href="https://x.com/ItsChugg_" target="_blank" rel="noopener"><img src="/assets/icons/x-round.svg" alt=""><span><b>X</b><small>@ItsChugg_</small></span></a></li>
+      <li><a class="pill" href="https://www.reddit.com/user/ItsChugg/" target="_blank" rel="noopener"><img src="/assets/icons/reddit-round.svg" alt=""><span><b>Reddit</b><small>u/ItsChugg</small></span></a></li>
+      <li><a class="pill" href="https://steamcommunity.com/id/ItsChugg/" target="_blank" rel="noopener"><img src="/assets/icons/steam.png" alt=""><span><b>Steam</b><small>ItsChugg</small></span></a></li>
+      <li><a class="pill" href="https://github.com/ItsChugg" target="_blank" rel="noopener"><img src="/assets/icons/github.png" alt=""><span><b>GitHub</b><small>ItsChugg</small></span></a></li>
+    </ul>
+  </section>
 
-  </main>
+  <nav class="work" aria-label="Around the site">
+    <a class="glass card wiki" href="https://evolutionary.wiki/" target="_blank" rel="noopener">
+      <div class="art"><img src="/assets/home/voloid.webp" alt=""></div>
+      <h2><img src="/assets/home/evolutionary.webp" alt="">Evolutionary<i>&rsaquo;</i></h2>
+      <p>My worldbuilding project: a universe shaped by natural selection, and the wiki that documents it.</p>
+    </a>
+    <a class="glass card globe" href="/planetscape/">
+      <div class="art"></div><canvas id="globe" width="440" height="440" aria-hidden="true"></canvas>
+      <h2>Planetscape<i>&rsaquo;</i></h2><p>Put your map on a sphere</p>
+    </a>
+    <a class="glass card proj" href="/map-projection/">
+      <canvas id="proj" width="640" height="400" aria-hidden="true"></canvas>
+      <h2>Project Projection<i>&rsaquo;</i></h2><p>Change the projection of your map</p>
+    </a>
+    <section class="glass card games">
+      <header><h2><a href="/flash-games/">Flash Games<i>&rsaquo;</i></a></h2><p>Old favorites I'm preserving</p></header>
+      <div class="reel">
+        <a class="game" style="background-image:url(/assets/home/little-wheel.webp)" href="/little-wheel/"><span><b>Little Wheel</b><small>One Click Dog</small></span></a>
+        <a class="game" style="background-image:url(/assets/home/rizk.webp)" href="/rizk/"><span><b>Rizk</b><small>Science Museum, London</small></span></a>
+        <a class="game" style="background-image:url(/assets/home/thanks-tanks.webp);background-position:50% 0" href="/thanks-tanks/"><span><b>Thanks Tanks!</b><small>Isaac Williams</small></span></a>
+      </div>
+    </section>
+  </nav>
+</main>
 
 </body>
 </html>

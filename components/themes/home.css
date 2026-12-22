@@ -1,0 +1,109 @@
+/* ==========================================================================
+   home.css: the itschu.gg homepage. The other pages use aero.css.
+
+   Three skies (dawn, sunset, night), one picked at random per visit by the
+   script in index.html's <head>. They are recolored versions of the aero.css
+   ocean photo ("Sea sky and clouds, Ibiza, Spain" by Joselodos, CC0).
+   Glass panels show a pre-blurred copy of the same sky pinned to the window,
+   which looks like a live blur but costs almost nothing to draw.
+
+   Images in /assets/home/ are cached by browsers for 30 days: give a changed
+   image a new file name.
+   ========================================================================== */
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable Display","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif;
+  --text:#fff; --dim:rgba(255,255,255,.86);
+  --shade:0 1px 2px rgba(0,14,44,.7),0 0 10px rgba(0,14,44,.5),0 0 24px rgba(0,14,44,.3);
+  --gap:clamp(12px,1.1vw,20px); --r:32px;
+  --tint:linear-gradient(180deg,rgba(46,18,66,.44),rgba(28,12,52,.54));
+  --sky:url("/assets/home/sky-sunset.webp"); --blurred:url("/assets/home/glass-sunset.webp");
+}
+[data-sky=dawn]{--sky:url("/assets/home/sky-dawn.webp");--blurred:url("/assets/home/glass-dawn.webp");--tint:linear-gradient(180deg,rgba(40,34,92,.46),rgba(26,24,74,.56))}
+[data-sky=night]{--sky:url("/assets/home/sky-night.webp");--blurred:url("/assets/home/glass-night.webp");--tint:linear-gradient(180deg,rgba(10,20,54,.34),rgba(6,12,38,.44))}
+*{box-sizing:border-box}
+html,body{margin:0}
+html{font-size:clamp(16px,.82vw,24px)}
+body{font-family:var(--font);color:var(--text);background:#1a1440;min-height:100dvh;-webkit-font-smoothing:antialiased;text-shadow:var(--shade)}
+.backdrop{position:fixed;inset:0;background:var(--sky) center 55%/cover no-repeat}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,p,ul{margin:0;padding:0}
+ul{list-style:none}
+
+/* Glass: same trick as the live theme (a pre-blurred copy of the photo pinned to the window) */
+.glass{position:relative;isolation:isolate;border-radius:var(--r);
+  background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)),var(--tint),var(--blurred) center 55%/cover no-repeat fixed;
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 0 24px rgba(255,255,255,.05),0 20px 50px -18px rgba(0,14,44,.5)}
+.glass::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;padding:1.25px;pointer-events:none;
+  background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(255,255,255,.18) 22%,rgba(255,255,255,.04) 50%,rgba(255,255,255,.18) 78%,rgba(255,255,255,.75));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+
+.shell{position:relative;width:min(3000px,100%);min-height:100dvh;margin:auto;padding:clamp(16px,1.9vw,56px);
+  display:grid;gap:var(--gap);grid-template-rows:auto minmax(33rem,1fr);align-content:center}
+
+/* Hero */
+.hero{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:clamp(20px,2.4vw,44px);padding:clamp(22px,2vw,36px)}
+.orb{width:clamp(128px,10vw,16rem);aspect-ratio:1;border-radius:50%;display:block;
+  box-shadow:0 0 0 1px rgba(255,255,255,.6),0 0 0 8px rgba(255,255,255,.12),0 18px 40px -12px rgba(0,14,44,.6)}
+h1{font-size:clamp(2.6rem,4.2vw,5rem);line-height:1;letter-spacing:-.035em;font-weight:700}
+.hero p{margin-top:14px;max-width:56ch;font-size:1.08rem;line-height:1.55;text-wrap:pretty}
+.socials{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pill{display:flex;align-items:center;gap:11px;padding:7px 14px 7px 7px;border-radius:99px;background:rgba(255,255,255,.10);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.42),inset 0 0 0 1px rgba(255,255,255,.16);transition:transform .2s,background-color .25s}
+.pill img{flex:none;width:2.6rem;height:2.6rem;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.pill span{min-width:0;display:grid}
+.pill b{font-weight:600;font-size:1rem}
+.pill small{font-size:.82rem;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill:hover{transform:translateY(-1px);background:rgba(255,255,255,.2)}
+a:focus-visible,button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+
+/* Projects */
+.work{display:grid;gap:var(--gap);grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,1.12fr) minmax(0,1fr)}
+.card{display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;min-height:0;padding:clamp(18px,1.5vw,28px)}
+.card h2{font-size:clamp(1.3rem,1.5vw,1.6rem);line-height:1.15;letter-spacing:-.02em;font-weight:700}
+.card h2 i{display:inline-block;font-style:normal;margin-left:.3em;opacity:.7;transition:transform .2s,opacity .2s}
+.card:hover h2 i{transform:translateX(4px);opacity:1}
+.card p{margin-top:4px;font-size:1rem;line-height:1.45;color:var(--dim)}
+.card>*{position:relative;z-index:2}
+.card>.art{position:absolute;inset:0;z-index:0}
+.work canvas{height:0}
+.wiki{grid-column:span 6;grid-row:span 2;background:none}
+.wiki .art{background:linear-gradient(180deg,transparent 45%,rgba(4,8,22,.82)),url("/assets/home/nebula.webp") center/cover}
+.wiki .art img{position:absolute;left:50%;bottom:8%;height:92%;transform:translateX(-50%);filter:drop-shadow(0 20px 40px rgba(0,0,0,.6));-webkit-mask:linear-gradient(#000 52%,transparent 92%);mask:linear-gradient(#000 52%,transparent 92%)}
+.wiki h2{display:flex;align-items:center;font-size:clamp(1.8rem,2.6vw,3rem);letter-spacing:-.03em}
+.wiki h2 img{width:1.25em;height:1.25em;margin-right:.35em;border-radius:50%}
+.wiki p{font-size:1.1rem;max-width:52ch}
+.globe,.proj{grid-column:span 3}
+.globe .art{background:radial-gradient(circle at 50% 36%,rgba(20,44,96,.55),rgba(2,5,16,.86))}
+canvas{display:block}
+/* The picture gets whatever height the title leaves, so they can never overlap */
+.card>canvas{position:relative;flex:1 1 0;min-height:0;width:100%;object-fit:contain;margin-bottom:.6rem}
+.games{grid-column:span 6}
+.games{justify-content:space-between;gap:14px}
+.games header{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
+.games header p{margin:0}
+.reel{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.game{position:relative;display:flex;align-items:flex-end;overflow:hidden;min-height:0;border-radius:18px;padding:14px;background:center/cover;box-shadow:0 0 0 1px rgba(255,255,255,.28);transition:transform .2s}
+.game::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 30%,rgba(0,6,22,.93) 82%)}
+.game span{position:relative;display:grid}
+.game b{font-weight:600}
+.game small{font-size:.82rem;color:var(--dim)}
+.game:hover{transform:translateY(-2px)}
+
+
+@media (max-width:1180px){
+  .hero{grid-template-columns:auto 1fr}.socials{grid-column:1/-1}
+  .shell{grid-template-rows:none}.work{grid-template-rows:none;grid-auto-rows:minmax(340px,auto)}
+  .wiki{grid-column:1/-1;grid-row:auto;min-height:460px}.globe,.proj{grid-column:span 6}.games{grid-column:1/-1}
+}
+@media (max-width:680px){
+  :root{--r:26px}
+  .shell{padding:14px}
+  .hero{grid-template-columns:1fr;justify-items:center;text-align:center}.socials{width:100%;text-align:left;grid-template-columns:1fr 1fr;gap:8px}
+  .pill{gap:9px;padding-right:10px}.pill img{width:36px;height:36px}
+  .work{grid-auto-rows:auto}.wiki{min-height:400px}.globe,.proj{grid-column:1/-1;height:340px}
+  .reel{grid-template-columns:1fr}.game{min-height:170px}
+}
+/* Touch browsers handle pinned backgrounds badly, so they use a real blur */
+@media (hover:none){.glass{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)),var(--tint);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}.wiki{background:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
