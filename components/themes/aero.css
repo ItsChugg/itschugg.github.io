@@ -1,95 +1,28 @@
 /* ==========================================================================
-   aero.css: liquid glass theme for the itschu.gg landing page.
-   Clear, lightly blurred glass with bright light-catching rims over an
-   ocean and sky photo. Used by the home page, 404, the game pages and
-   Project Projection. Planetscape has its own glass styles.
+   aero.css: layout and controls for the inner pages (404, Flash games and
+   Project Projection). Skies and glass are in sky.css, which loads first.
+   The homepage uses home.css. Planetscape has its own glass styles.
 
-   Background: "Sea sky and clouds, Ibiza, Spain" by Joselodos, CC0 (public
-   domain), from Wikimedia Commons. Resized and softly blurred for the web.
    Round logo badges in /assets/icons/*-round.svg use Simple Icons glyphs (CC0).
    ========================================================================== */
 
 :root {
-  --sea:          #1d4f9a;
-
-  --glass:        linear-gradient(180deg, rgba(20, 60, 130, 0.16), rgba(10, 40, 100, 0.26));
   --rim-bright:   rgba(255, 255, 255, 0.95);
   --rim-soft:     rgba(255, 255, 255, 0.18);
-  --text:         #ffffff;
-  --text-dim:     rgba(255, 255, 255, 0.80);
-  --text-shadow:  0 1px 3px rgba(0, 25, 70, 0.45), 0 0 12px rgba(0, 25, 70, 0.18);
-  --shadow:       rgba(0, 25, 70, 0.28);
-
-  --radius-lg: 32px;
-  --radius-md: 20px;
-  --blur: 14px;
-
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display",
-          "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --text-dim:     var(--dim);
+  --text-shadow:  var(--shade);
+  --shadow:       rgba(0, 14, 44, 0.5);
+  --radius-md:    20px;
 }
 
-* { box-sizing: border-box; }
+body { overflow-x: hidden; text-rendering: optimizeLegibility; }
 
-html, body { margin: 0; min-height: 100%; }
-
-body {
-  font-family: var(--font);
-  color: var(--text);
-  background: linear-gradient(180deg, #6fa9e6 0%, #d3e7fa 52%, var(--sea) 56%, #0e2f66 100%);
-  background-color: var(--sea);
-  min-height: 100vh;
-  min-height: 100dvh;
-  overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-/* ── Backdrop photo ───────────────────────────────────────────────────── */
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-.backdrop::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: url("/assets/backgrounds/ocean-sky-blur.jpg") center 55% / cover no-repeat;
-}
-/* A light wash so white text holds up against the bright clouds */
-.backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(10, 45, 110, 0.22) 0%, rgba(10, 45, 110, 0.06) 45%, rgba(5, 25, 70, 0.30) 100%);
-}
-
-/* ── Liquid glass surface ─────────────────────────────────────────────── */
-/* Clear body, light blur, and a rim that catches light at the top left and
-   bottom right like the edge of a lens. The rim is a masked gradient border. */
-.glass {
-  position: relative;
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(var(--blur));
-  backdrop-filter: blur(var(--blur));
-  border-radius: var(--radius-lg);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.55),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.12),
-    inset 0 0 24px rgba(255, 255, 255, 0.06),
-    0 1px 2px rgba(0, 20, 60, 0.10),
-    0 18px 48px -16px var(--shadow);
-  isolation: isolate;
-}
-.glass::after,
+/* Bright rim for the pills, same as the one on .glass */
 .pill::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.25px;
   background: linear-gradient(135deg,
     var(--rim-bright) 0%,
     var(--rim-soft) 22%,
@@ -100,36 +33,6 @@ body {
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   pointer-events: none;
-}
-
-/* Mouse-driven screens (desktops and laptops) skip the live blur. The
-   background never moves, so each pane can show a pre-blurred copy of the
-   same photo, pinned to the viewport so it lines up exactly. It looks the
-   same but costs almost nothing to draw, which matters on PCs where the
-   browser runs without GPU acceleration or on large, high refresh screens.
-   Touch devices keep the real blur because they don't support fixed
-   backgrounds well. */
-@media (hover: hover) and (pointer: fine) {
-  .glass {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background:
-      var(--glass),
-      linear-gradient(180deg, rgba(10, 45, 110, 0.22) 0%, rgba(10, 45, 110, 0.06) 45%, rgba(5, 25, 70, 0.30) 100%) fixed,
-      url("/assets/backgrounds/ocean-sky-glass.jpg") center 55% / cover no-repeat fixed;
-  }
-}
-
-/* Browsers without backdrop-filter get a solid pane so text stays readable */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass { background: rgba(40, 90, 165, 0.85); }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .glass {
-    background: rgba(40, 90, 165, 0.92);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 
 /* ── Layout ───────────────────────────────────────────────────────────── */
@@ -420,21 +323,8 @@ body {
   .back, .btn, .btn::before { transition: none; }
 }
 
-/* ── Wide screens: site links sit beside the socials ─────────────────── */
-@media (min-width: 900px) {
-  .shell {
-    width: min(960px, 100%);
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    align-items: start;
-    gap: 22px;
-  }
-  .site-links { grid-template-columns: 1fr; }
-}
-
 /* ── Small screens ────────────────────────────────────────────────────── */
 @media (max-width: 480px) {
-  /* Phones get a lighter blur, which is cheaper to draw and looks the same at this size */
-  :root { --blur: 10px; }
   .shell { gap: 14px; padding-top: 24px; }
   .pane { padding: 24px 14px 16px; }
   .orb { width: 96px; height: 96px; }
