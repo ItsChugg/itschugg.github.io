@@ -6,7 +6,7 @@
  * Or:      npm run build
  *
  * Increments buildId in package.json and rewrites every ?v=... query string
- * on theme.css, aero.css, inject-navbar.js, site-config.js and navbar.html
+ * on theme.css, aero.css, home.css, home.js, inject-navbar.js, site-config.js and navbar.html
  * throughout the project.
  *
  * A .githooks/pre-commit hook runs this automatically before each commit.
@@ -29,6 +29,8 @@ console.log(`\n🔨  Build #${VER}\n`);
 const STAMPS = [
   { re: /theme\.css\?v=[^"'\s]*/g,                        out: `theme.css?v=${VER}` },
   { re: /aero\.css\?v=[^"'\s]*/g,                         out: `aero.css?v=${VER}` },
+  { re: /home\.css\?v=[^"'\s]*/g,                         out: `home.css?v=${VER}` },
+  { re: /home\.js\?v=[^"'\s]*/g,                         out: `home.js?v=${VER}` },
   { re: /inject-navbar\.js\?v=[^"'\s]*/g,                 out: `inject-navbar.js?v=${VER}` },
   { re: /site-config\.js(?:\?v=[^"'\s]*)?(?=["'\s>])/g,   out: `site-config.js?v=${VER}` },
   { re: /navbar\.html\?v=[^"'\s]*/g,                       out: `navbar.html?v=${VER}` },
